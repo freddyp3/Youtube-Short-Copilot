@@ -18,6 +18,7 @@ Environment, besides the ``SO_*`` settings of ``config.py`` (SO_PUBLIC_BASE_URL 
     GEMINI_API_KEY_PAID        the server's Gemini key (read from the environment or .env; not needed when faked)
     SO_GOOGLE_CLIENT_ID, SO_GOOGLE_CLIENT_SECRET, SO_AUTO_APPROVE_EMAILS
     SO_NOTIFY_SMTP_* and SO_APPROVE_LINK_SECRET: email the owner on every signup, with an approve link (notify.py)
+    SO_CONTACT_EMAIL           the contact address on /privacy (pages.py); without it the page points at GitHub issues
                                Google sign-in next to the invite tokens (``oauth.py``)
     SO_FRONT_UPSTREAM, SO_PROXY_SECRET
                                chain two servers (``front.py``): with both set this is the always-on front, which
@@ -71,7 +72,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from src.server import config, front, media, notify, oauth, tools
+from src.server import config, front, media, notify, oauth, pages, tools
 from src.server.auth import FailureLimiter, Tokens
 from src.server.jobs import JobRefused, JobRunner, file_sha256
 from src.server.quota import LimitReached, Quota
@@ -1109,7 +1110,9 @@ def icon_routes() -> list[Route]:
                 '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
                 f'<style>{STYLE}</style></head><body><main class="card"><h1>YouTube Short Copilot</h1>'
                 '<p class="note">A connector for Claude that checks a draft YouTube Short before you post it. '
-                'Add it in Claude under Connectors to use it.</p></main></body></html>')
+                'Add it in Claude under Connectors to use it.</p>'
+                '<p class="note"><a href="/docs">How it works</a> &middot; <a href="/privacy">Privacy policy</a></p>'
+                '</main></body></html>')
         headers = {**SECURITY_HEADERS, "Cache-Control": "public, max-age=3600"}
         headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("default-src 'none'", "default-src 'none'; img-src 'self'")
         return Response(body, media_type="text/html; charset=utf-8", headers=headers)
@@ -1151,7 +1154,7 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
               upload_timeout_s: float = UPLOAD_BODY_TIMEOUT_S, purge_every_s: float = PURGE_EVERY_S,
               google: oauth.Google | None = None, auto_approve: tuple[str, ...] = (),
               upstream: front.Upstream | None = None, proxy_secret: str | None = None,
-              notifier: notify.Notifier | None = None) -> RequestLog:
+              notifier: notify.Notifier | None = None, contact_email: str | None = None) -> RequestLog:
     """The ASGI app. ``analyze`` replaces ``analyze_draft``; ``warm`` loads the library in a background thread
     (None: nothing to load, ready at once); ``similar`` / ``brief`` replace the functions of ``audience.brief``.
     ``google`` turns sign-in on (``oauth``): users connect with their Google account next to the invite tokens,
@@ -1216,7 +1219,11 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
                 tg.cancel_scope.cancel()
                 runner.shutdown(wait=False)
 
-    routes = [Route("/mcp", endpoint=McpAuth(state, manager.handle_request)), *upload_routes(state), *icon_routes()]
+    def seen_page(request: Request, route: str) -> None:
+        request.scope["so"].route, request.scope["so"].outcome = route, "page"
+
+    routes = [Route("/mcp", endpoint=McpAuth(state, manager.handle_request)), *upload_routes(state), *icon_routes(),
+              *pages.routes(cfg.PUBLIC_BASE_URL, cfg, STYLE, SECURITY_HEADERS, contact_email, seen_page)]
     if state.oauth is not None:
         routes += oauth_routes(state)
         if state.notifier is not None:
@@ -1354,7 +1361,8 @@ def main(argv: list[str] | None = None) -> int:
                     similar=fake_similar if fake else None, brief=brief.audience_brief if fake else None,
                     allow_path_token=opts.allow_path_token, allow_insecure_local=opts.allow_insecure_local,
                     google=google, auto_approve=approve, upstream=upstream, proxy_secret=proxy_secret,
-                    notifier=notifier if google is not None else None)
+                    notifier=notifier if google is not None else None,
+                    contact_email=env.get("SO_CONTACT_EMAIL", "").strip() or None)
     reviews = "passed on to " + upstream.url if upstream else "cloud_run" if cloud else "fake" if fake else "local"
     log.info("%s listening on %s:%d public=%s path_token=%s google_sign_in=%s signup_emails=%s behind_front=%s reviews=%s",
              _stamp(), HOST, opts.port, cfg.PUBLIC_BASE_URL, opts.allow_path_token, google is not None,
