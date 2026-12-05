@@ -17,6 +17,7 @@ Environment, besides the ``SO_*`` settings of ``config.py`` (SO_PUBLIC_BASE_URL 
     SO_FAKE_ANALYSIS=1         canned analysis instead of Gemini and the library; only with a local public address
     GEMINI_API_KEY_PAID        the server's Gemini key (read from the environment or .env; not needed when faked)
     SO_GOOGLE_CLIENT_ID, SO_GOOGLE_CLIENT_SECRET, SO_AUTO_APPROVE_EMAILS
+    SO_NOTIFY_SMTP_* and SO_APPROVE_LINK_SECRET: email the owner on every signup, with an approve link (notify.py)
                                Google sign-in next to the invite tokens (``oauth.py``)
     SO_FRONT_UPSTREAM, SO_PROXY_SECRET
                                chain two servers (``front.py``): with both set this is the always-on front, which
@@ -70,7 +71,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from src.server import config, front, media, oauth, tools
+from src.server import config, front, media, notify, oauth, tools
 from src.server.auth import FailureLimiter, Tokens
 from src.server.jobs import JobRefused, JobRunner, file_sha256
 from src.server.quota import LimitReached, Quota
@@ -269,6 +270,7 @@ class AppState:
     in_flight: set[str] = field(default_factory=set)
     users: oauth.Users | None = None                       # set together with ``oauth`` when Google sign-in is on
     oauth: oauth.Provider | None = None
+    notifier: notify.Notifier | None = None                # emails the owner about signups (with sign-in only)
     upstream: front.Upstream | None = None                 # set on the front: tool calls are passed on to the home server
     proxy_secret: str | None = None                        # set on the home server: what the front proves itself with
     redeliver: list = field(default_factory=list)          # drafts ``recover`` found cut off; ``deliver`` runs them again
@@ -957,6 +959,8 @@ def sign_in_routes(state: AppState) -> list[Route]:
         user, new = await thread(users.sign_in, who)
         info.token_id = user.id
         info.outcome = ("signup:" if new else "sign_in:") + user.status
+        if new and user.status == "pending" and state.notifier is not None:
+            state.notifier.signup(user)
         if user.status == "blocked":
             return sign_in_page(403, "No access", _note(MSG_BLOCKED))
         if user.status == "pending":
@@ -997,6 +1001,58 @@ def sign_in_routes(state: AppState) -> list[Route]:
         return back_to_client(params, code=await thread(provider.issue_code, client_id, params, user_id))
 
     return [Route(oauth.CALLBACK_PATH, callback, methods=["GET"]), Route(oauth.CONSENT_PATH, consent, methods=["POST"])]
+
+
+MSG_APPROVE_GONE = "This approve link is not valid (expired or changed). Use bin/front users approve instead."
+
+
+def approve_routes(state: AppState) -> list[Route]:
+    """The page behind the approve link of a signup email (``notify.py``): GET shows who it is and an Approve button,
+    POST approves. Only a pending user can be approved this way; a blocked one stays blocked."""
+    users, links, thread = state.users, state.notifier.links, anyio.to_thread.run_sync
+
+    def who(token: str):
+        user_id = links.check(token[:200])
+        return users.get(user_id) if user_id else None
+
+    def describe(user) -> str:
+        return _note(f"{user.name or '(no name)'} — {user.email} ({user.id})")
+
+    async def show(request: Request) -> Response:
+        info: RequestInfo = request.scope["so"]
+        info.route = notify.APPROVE_PATH
+        token = request.query_params.get("t", "")
+        user = await thread(who, token)
+        if user is None:
+            info.outcome = "bad_link"
+            return sign_in_page(404, "Link not valid", _note(MSG_APPROVE_GONE))
+        info.outcome = "shown:" + user.status
+        if user.status != "pending":
+            return sign_in_page(200, f"Already {user.status}", describe(user))
+        return sign_in_page(200, "Approve this user?", describe(user)
+                            + f'<form method="post" action="{notify.APPROVE_PATH}" class="actions">'
+                            f'<input type="hidden" name="t" value="{html.escape(token)}">'
+                            '<button class="go">Approve</button></form>')
+
+    async def approve(request: Request) -> Response:
+        info: RequestInfo = request.scope["so"]
+        info.route = notify.APPROVE_PATH
+        declared = request.headers.get("content-length", "")
+        body = await request.body() if declared.isdigit() and int(declared) <= MAX_CONSENT_BODY else b""
+        fields = parse_qs(body.decode("utf-8", "replace")) if len(body) <= MAX_CONSENT_BODY else {}
+        user = await thread(who, (fields.get("t") or [""])[0])
+        if user is None:
+            info.outcome = "bad_link"
+            return sign_in_page(404, "Link not valid", _note(MSG_APPROVE_GONE))
+        info.token_id = user.id
+        if user.status != "pending":
+            info.outcome = "not_pending:" + user.status
+            return sign_in_page(200, f"Already {user.status}", describe(user))
+        await thread(users.approve, user.id)
+        info.outcome = "approved"
+        return sign_in_page(200, "Approved", describe(user) + _note("They can connect now."))
+
+    return [Route(notify.APPROVE_PATH, show, methods=["GET"]), Route(notify.APPROVE_PATH, approve, methods=["POST"])]
 
 
 class _Labelled:
@@ -1094,12 +1150,14 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
               allow_path_token: bool = False, allow_insecure_local: bool = False,
               upload_timeout_s: float = UPLOAD_BODY_TIMEOUT_S, purge_every_s: float = PURGE_EVERY_S,
               google: oauth.Google | None = None, auto_approve: tuple[str, ...] = (),
-              upstream: front.Upstream | None = None, proxy_secret: str | None = None) -> RequestLog:
+              upstream: front.Upstream | None = None, proxy_secret: str | None = None,
+              notifier: notify.Notifier | None = None) -> RequestLog:
     """The ASGI app. ``analyze`` replaces ``analyze_draft``; ``warm`` loads the library in a background thread
     (None: nothing to load, ready at once); ``similar`` / ``brief`` replace the functions of ``audience.brief``.
     ``google`` turns sign-in on (``oauth``): users connect with their Google account next to the invite tokens,
     and the addresses in ``auto_approve`` need no approval. ``upstream`` makes this server the front of another
-    one (``front.py``): tool calls are passed on. ``proxy_secret`` makes it the home server behind such a front.
+    one (``front.py``): tool calls are passed on. ``notifier`` (with ``google``) emails the owner about each signup
+    and serves the approve page of those emails. ``proxy_secret`` makes it the home server behind such a front.
     Start-up recovery, the first purge and the warm-up run when the app's lifespan starts."""
     check_public_url(cfg.PUBLIC_BASE_URL, allow_insecure_local)
     ready = threading.Event()
@@ -1116,6 +1174,7 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
     if google is not None:
         state.users = oauth.Users(cfg.DB_PATH, clock, auto_approve)
         state.oauth = oauth.Provider(cfg.DB_PATH, state.users, google, clock)
+        state.notifier = notifier
     public = urlsplit(cfg.PUBLIC_BASE_URL)
     origin = f"{public.scheme}://{public.netloc}"
     manager = StreamableHTTPSessionManager(
@@ -1160,6 +1219,8 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
     routes = [Route("/mcp", endpoint=McpAuth(state, manager.handle_request)), *upload_routes(state), *icon_routes()]
     if state.oauth is not None:
         routes += oauth_routes(state)
+        if state.notifier is not None:
+            routes += approve_routes(state)
     if allow_path_token:
         routes.append(Route("/t/{token}/mcp", endpoint=McpAuth(state, manager.handle_request, path_token=True)))
     return RequestLog(Starlette(debug=False, routes=routes, lifespan=lifespan), state)
@@ -1264,6 +1325,7 @@ def main(argv: list[str] | None = None) -> int:
 
                 load_dotenv(".env")
         upstream, cloud = None, None
+        notifier = notify.from_env(env, cfg.PUBLIC_BASE_URL or "")
         proxy_secret = env.get("SO_PROXY_SECRET", "").strip() or None
         if env.get("SO_FRONT_UPSTREAM", "").strip():                 # the front: no tools here, so nothing they need
             upstream = front.Upstream(env["SO_FRONT_UPSTREAM"].strip(), proxy_secret or "")
@@ -1278,7 +1340,7 @@ def main(argv: list[str] | None = None) -> int:
 
                 cloud = dispatch.from_env(env, local_analyze=_default_analyze,
                                           budget_usd=cfg.BUDGET_FACTOR * cfg.EST_COST_PER_DRAFT_USD)
-    except (StartupError, config.ConfigError, ValueError, OSError) as exc:
+    except (StartupError, config.ConfigError, notify.NotifyError, ValueError, OSError) as exc:
         print(f"cannot start: {exc}", file=sys.stderr)
         return 2
     google, approve = google_from_env(env, cfg), tuple(env.get("SO_AUTO_APPROVE_EMAILS", "").split(","))
@@ -1291,10 +1353,12 @@ def main(argv: list[str] | None = None) -> int:
                     warm=None if fake or upstream else _real_warm,
                     similar=fake_similar if fake else None, brief=brief.audience_brief if fake else None,
                     allow_path_token=opts.allow_path_token, allow_insecure_local=opts.allow_insecure_local,
-                    google=google, auto_approve=approve, upstream=upstream, proxy_secret=proxy_secret)
+                    google=google, auto_approve=approve, upstream=upstream, proxy_secret=proxy_secret,
+                    notifier=notifier if google is not None else None)
     reviews = "passed on to " + upstream.url if upstream else "cloud_run" if cloud else "fake" if fake else "local"
-    log.info("%s listening on %s:%d public=%s path_token=%s google_sign_in=%s behind_front=%s reviews=%s", _stamp(), HOST,
-             opts.port, cfg.PUBLIC_BASE_URL, opts.allow_path_token, google is not None, proxy_secret is not None, reviews)
+    log.info("%s listening on %s:%d public=%s path_token=%s google_sign_in=%s signup_emails=%s behind_front=%s reviews=%s",
+             _stamp(), HOST, opts.port, cfg.PUBLIC_BASE_URL, opts.allow_path_token, google is not None,
+             notifier is not None and google is not None, proxy_secret is not None, reviews)
     uvicorn.run(app, host=HOST, port=opts.port, access_log=False, log_level="warning", server_header=False,
                 proxy_headers=False, timeout_graceful_shutdown=5)
     return 0
