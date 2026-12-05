@@ -39,7 +39,7 @@ def _refused(quota: Quota, token_id: str, draft_id: str, paid_by: str = "server"
 def test_reservation_counts_as_a_draft_and_as_spend(quota):
     assert quota.usage("tok-a") == {"drafts_today": 0, "drafts_left_today": 3, "drafts_per_day": 3,
                                     "own_key_drafts_today": 0, "own_key_drafts_left_today": 4,
-                                    "resets_at_utc": "2026-11-15T00:00:00Z"}
+                                    "unlimited": False, "resets_at_utc": "2026-11-15T00:00:00Z"}
     quota.check_and_reserve("tok-a", "d1", "server")
     usage = quota.usage("tok-a")
     assert (usage["drafts_today"], usage["drafts_left_today"]) == (1, 2)

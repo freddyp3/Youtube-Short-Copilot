@@ -56,7 +56,7 @@ MSG_NOT_FOUND = "No draft with this id. Call start_draft to begin a new one."
 MSG_WAITING = ("No video has arrived for this draft yet. Ask the user to open the upload link, choose the video and "
                "press Upload, then to tell you when it is done.")
 MSG_UPLOADING = "The upload is being received and checked. Call get_retention again in a few seconds."
-MSG_PROCESSING = "The analysis is still running (it takes about 3 minutes). Call get_retention again to keep waiting."
+MSG_PROCESSING = "The analysis is still running. Call get_retention again to keep waiting."
 MSG_STARTING = "The server is still loading its library of past Shorts. Call this tool again in a minute."
 MSG_EXPIRED = "The upload link of this draft expired or was replaced by a newer draft. Call start_draft for a new link."
 MSG_FAILED = "The analysis of this draft did not finish. Tell the user the reason; a new attempt needs start_draft again."
@@ -271,18 +271,19 @@ def _limits(cfg: config.Config) -> dict:
 def start_draft(ctx: Ctx) -> dict:
     """A new draft with a one-time upload link (an older draft of the same token still waiting is expired)."""
     usage = _usage(ctx)
-    if ctx.starts is not None and not ctx.starts.take(ctx.token_id):
+    unlimited = bool(usage.get("unlimited"))
+    if ctx.starts is not None and not unlimited and not ctx.starts.take(ctx.token_id):
         return {"status": "limit", "message": MSG_START_LIMIT, "resets_at_utc": usage["resets_at_utc"], "usage": usage}
     draft = ctx.store.create_draft(ctx.token_id)
     cfg = ctx.config
     left = usage["drafts_left_today"]
-    lead = "" if left else MSG_OWN_KEY_ONLY.format(reset=usage["resets_at_utc"]) + " "
-    note = f"{left} of {usage['drafts_per_day']} free drafts are left today. " if left else ""
+    lead = "" if unlimited or left else MSG_OWN_KEY_ONLY.format(reset=usage["resets_at_utc"]) + " "
+    note = f"{left} of {usage['drafts_per_day']} free drafts are left today. " if left and not unlimited else ""
     return fit({
-        "status": WAITING if left else LIMIT_OWN_KEY, "draft_id": draft.id, "upload_url": f"{cfg.PUBLIC_BASE_URL}/u/{draft.upload_id}",
+        "status": WAITING if unlimited or left else LIMIT_OWN_KEY, "draft_id": draft.id, "upload_url": f"{cfg.PUBLIC_BASE_URL}/u/{draft.upload_id}",
         "expires_in_s": max(0, int(draft.upload_expires_at - draft.created_at)), "limits": _limits(cfg), "usage": usage,
         "message": (f"{lead}Give the user the upload_url as a markdown link with the text \"One-time upload link\" (never the bare address) and ask them to upload the video there, then to tell you "
-                    f"when it is done. The link works once and for {cfg.UPLOAD_TTL_S // 60} minutes. Accepted: "
+                    f"when it is done. Tell the user exactly: \"Tell me when it's uploaded. After the analysis is done I'll write the review.\" The link works once and for {cfg.UPLOAD_TTL_S // 60} minutes. Accepted: "
                     f"{', '.join(cfg.ALLOWED_CONTAINERS)}; {cfg.MIN_DURATION_S:g}-{cfg.MAX_DURATION_S:g} seconds; vertical "
                     f"or square; up to {cfg.MAX_UPLOAD_BYTES / config.MIB:g} MB. {note}The video is deleted after the "
                     "analysis. After the user confirms, call get_retention with the draft_id.")})

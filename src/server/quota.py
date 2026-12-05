@@ -104,17 +104,18 @@ class Quota:
             raise ValueError(f"paid_by must be one of {PAID_BY}")
         day, month, next_day, next_month = self._periods()
         est, refusal = self.cfg.EST_COST_PER_DRAFT_USD, None
+        unlimited = token_id in self.cfg.UNLIMITED_USERS
         with transaction(self.db_path) as con:
             if con.execute("SELECT 1 FROM spend WHERE draft_id = ? AND kind NOT LIKE 'refused_%'", (draft_id,)).fetchone():
                 raise ValueError("this draft already has a reservation")
-            if paid_by == "own_key":
+            if not unlimited and paid_by == "own_key":
                 if self._drafts(con, day, True, token_id) >= self.cfg.OWN_KEY_DRAFTS_PER_DAY:
                     refusal = LimitReached("own_key_daily", next_day)
-            elif self._drafts(con, day, False, token_id) >= self.cfg.DRAFTS_PER_DAY:
+            elif not unlimited and paid_by != "own_key" and self._drafts(con, day, False, token_id) >= self.cfg.DRAFTS_PER_DAY:
                 refusal = LimitReached("user_daily", next_day)
-            elif self._spent(con, "day", day) + est > self.cfg.DAY_CAP_USD + EPS:
+            elif not unlimited and self._spent(con, "day", day) + est > self.cfg.DAY_CAP_USD + EPS:
                 refusal = LimitReached("day_cap", next_day)
-            elif self._spent(con, "month", month) + est > self.cfg.MONTH_CAP_USD + EPS:
+            elif not unlimited and self._spent(con, "month", month) + est > self.cfg.MONTH_CAP_USD + EPS:
                 refusal = LimitReached("month_cap", next_month)
             kind, usd = (f"refused_{refusal.kind}", 0.0) if refusal else \
                 ("own_key", 0.0) if paid_by == "own_key" else ("reservation", est)
@@ -192,9 +193,11 @@ class Quota:
             used, own = self._drafts(con, day, False, token_id), self._drafts(con, day, True, token_id)
         finally:
             con.close()
-        return {"drafts_today": used, "drafts_left_today": max(0, self.cfg.DRAFTS_PER_DAY - used),
+        unlimited = token_id in self.cfg.UNLIMITED_USERS
+        return {"drafts_today": used, "drafts_left_today": None if unlimited else max(0, self.cfg.DRAFTS_PER_DAY - used),
                 "drafts_per_day": self.cfg.DRAFTS_PER_DAY, "own_key_drafts_today": own,
-                "own_key_drafts_left_today": max(0, self.cfg.OWN_KEY_DRAFTS_PER_DAY - own), "resets_at_utc": next_day}
+                "own_key_drafts_left_today": None if unlimited else max(0, self.cfg.OWN_KEY_DRAFTS_PER_DAY - own),
+                "unlimited": unlimited, "resets_at_utc": next_day}
 
     def summary(self, day: str | None = None) -> dict:
         """Drafts, spend and refusals of one UTC day (``YYYY-MM-DD``, default today), plus its month's spend."""

@@ -109,7 +109,7 @@ Workflow for one draft:
 "One-time upload link", that is [One-time upload link](upload_url). Never print the bare address. You cannot pass \
 the video yourself; the user uploads it on that page (mp4, mov or webm; 8 to 60 seconds; vertical or square; up to 100 MB). The link works \
 once and for 30 minutes.
-2. Wait until the user says the upload is done. The analysis then takes about 3 minutes.
+2. Wait until the user says the upload is done. The analysis then runs in the background.
 3. Call get_retention with the draft_id. If it answers "processing", call it again. If it answers "failed", tell \
 the user the reason.
 4. Call get_similar_shorts and get_audience_brief with the same draft_id.

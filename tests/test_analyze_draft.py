@@ -157,7 +157,7 @@ def test_key_never_appears_in_a_raised_exception(env, caplog, where):
     assert e.__cause__ is None and e.__context__ is None
     shown = str(e) + repr(e) + repr(e.args) + "".join(traceback.format_exception(e)) + caplog.text
     assert KEY not in shown
-    assert cleaned_up(env) and env.clients[0].deleted == (["files/v2"] if where == "v2" else ["files/v2", "files/v3"])
+    assert cleaned_up(env) and env.clients[0].deleted == ["files/v2", "files/v3"]
     assert P._SECRETS == set()
 
 
@@ -184,7 +184,7 @@ def test_log_records_are_redacted_only_while_the_job_runs(env, caplog):
 def test_on_cost_is_called_once_per_paid_call(env):
     costs = []
     out = P.analyze_draft(env.video, api_key=KEY, on_cost=costs.append)
-    assert costs == [0.03, 0.04, 0.01, 0.02] and out.cost_usd == pytest.approx(sum(costs))
+    assert sorted(costs) == [0.01, 0.02, 0.03, 0.04] and out.cost_usd == pytest.approx(sum(costs))
 
 
 @pytest.mark.parametrize("stop_after,deleted,judged", [(1, ["files/v2"], 0), (2, ["files/v2", "files/v3"], 0),
@@ -201,7 +201,7 @@ def test_exception_from_on_cost_aborts_and_cleans_up(env, stop_after, deleted, j
             raise BudgetExceeded("over the cap")
 
     with pytest.raises(BudgetExceeded, match="over the cap"):
-        P.analyze_draft(env.video, api_key=KEY, on_cost=on_cost, on_step=steps.append)
+        P.analyze_draft(env.video, api_key=KEY, on_cost=on_cost, on_step=steps.append, parallel=False)
     assert len(costs) == stop_after and len(env.judge_clients) == judged and "modelling" not in steps
     assert cleaned_up(env) and env.clients[0].deleted == deleted
     assert P._SECRETS == set()
@@ -213,10 +213,33 @@ def test_on_step_order(env):
     assert steps == ["measuring", "describing", "judging", "modelling"] == list(P.STEPS)
 
 
+def test_parallel_mode_runs_each_pair_at_once(env, monkeypatch):
+    """Each pair of independent calls must be in flight together: each side waits for the other to start."""
+    import threading
+
+    started = {v: threading.Event() for v in ("v2", "v3", "L0", "L2")}
+
+    def extract(path, blind_id, dur, version, client=None, uploads_path=None):
+        started[version].set()
+        assert started["v3" if version == "v2" else "v2"].wait(10), f"{version} extraction ran alone"
+        result = {"payoffs": PAYOFFS} if version == "v2" else {"timeline": TIMELINE}
+        return {"status": "ok", "result": result, "cost_usd_paid_equiv": COSTS[version]}
+
+    def judge_one(lib, i, variant, arm, model, client):
+        started[variant].set()
+        assert started["L2" if variant == "L0" else "L0"].wait(10), f"{variant} judging ran alone"
+        return {"status": "ok", "cost_usd": COSTS[variant], "neighbours": [], "result": {}}
+
+    monkeypatch.setattr(P, "extract", extract)
+    monkeypatch.setattr(P, "judge_one", judge_one)
+    out = P.analyze_draft(env.video, api_key=KEY)
+    assert out.cost_usd == pytest.approx(0.10)
+
+
 def test_success_cleans_up_and_uses_a_private_upload_cache(env):
     P.analyze_draft(env.video, api_key=KEY)
     assert len(env.tmp_dirs) == 1 and cleaned_up(env) and env.video.exists()
-    assert set(env.upload_caches) == {env.tmp_dirs[0] / "uploads.json"}
+    assert set(env.upload_caches) == {env.tmp_dirs[0] / "uploads_v2.json", env.tmp_dirs[0] / "uploads_v3.json"}
     assert env.upload_caches[0].resolve() != E.UPLOADS_JSON.resolve()
     assert env.clients[0].deleted == ["files/v2", "files/v3"]
 
@@ -294,7 +317,7 @@ def test_real_extractor_uses_the_job_client_and_cache_and_files_are_deleted(env,
     monkeypatch.setattr(P, "new_genai_client", new_client)
     costs = []
     with pytest.raises(RuntimeError, match="extraction v2 failed: unparseable JSON"):
-        P.analyze_draft(env.video, api_key=KEY, on_cost=costs.append)
+        P.analyze_draft(env.video, api_key=KEY, on_cost=costs.append, parallel=False)
     client = made[0]
     assert len(made) == 1 and client.key == KEY and len(client.models.calls) == 2
     assert len(client.files.uploads) == 1 and client.deleted == ["files/0"]
@@ -336,7 +359,7 @@ def test_a_retry_with_a_checkpoint_makes_no_finished_call_again(env):
     env.fail_at = "L2"                                   # the first attempt dies in its fourth call
     with pytest.raises(Exception):
         P.analyze_draft(env.video, api_key=KEY, on_cost=first.append, checkpoint=kept)
-    assert first == [0.03, 0.04, 0.01] and sorted(kept) == ["extract_v2", "extract_v3", "judge_L0"]
+    assert sorted(first) == [0.01, 0.03, 0.04] and sorted(kept) == ["extract_v2", "extract_v3", "judge_L0"]
     assert (len(env.extract_clients), len(env.judge_clients)) == (2, 2)
     env.fail_at = None
     out = P.analyze_draft(env.video, api_key=KEY, on_cost=second.append, checkpoint=kept)

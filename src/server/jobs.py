@@ -228,6 +228,7 @@ class JobRunner:
     def _run(self, draft_id: str, token_id: str, path: Path, own_key: str | None, paid_by: str,
              video_sha256: str | None = None, already_spent: float = 0.0) -> None:
         spent, outcome, analysed = [float(already_spent)], "failed", False
+        spend_lock = threading.Lock()
         extra = {}
         if self._checkpointed and video_sha256 and paid_by == "server":
             try:
@@ -239,7 +240,8 @@ class JobRunner:
             usd = float(usd)
             if not 0 <= usd < math.inf:
                 raise ValueError("invalid cost")
-            spent[0] += usd
+            with spend_lock:
+                spent[0] += usd
             self.quota.add_cost(draft_id, usd)
 
         def on_step(name: str) -> None:

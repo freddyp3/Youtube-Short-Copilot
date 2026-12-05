@@ -26,6 +26,8 @@ import os
 import subprocess
 import tempfile
 import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -392,7 +394,7 @@ def safe_error(e: BaseException, secret: str | None) -> Exception | None:
 
 
 def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=None, on_step=None, *, client=None,
-                  checkpoint=None) -> DraftAnalysis:
+                  checkpoint=None, parallel: bool = True) -> DraftAnalysis:
     """Full analysis of one draft. ``api_key`` None means GEMINI_API_KEY_PAID; a given key is used for all four
     Gemini calls of this job and nothing else, and never reaches a log, a file, the output or an exception text.
     ``on_cost(usd)`` runs after every paid call (an exception from it stops the job), ``on_step(name)`` at each of
@@ -400,7 +402,11 @@ def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=No
 
     ``checkpoint`` (``get(stage)`` / ``put(stage, value)``) makes the four Gemini calls run exactly once across
     retries of the same review: a call whose valid output was kept by an earlier attempt is not made again and
-    costs nothing; ``cost_usd`` and ``on_cost`` then cover this attempt only."""
+    costs nothing; ``cost_usd`` and ``on_cost`` then cover this attempt only.
+
+    ``parallel`` (default on) runs the two independent calls of each pair at once — the v2 and v3 extractions,
+    then the two judging calls — so a draft waits for two Gemini round-trips instead of four. At most two calls
+    are in flight, the project's cap on concurrent Gemini jobs."""
     if client is not None and api_key is not None:
         raise ValueError("give a client or an api_key, not both")
     secret = None
@@ -413,7 +419,8 @@ def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=No
             _SECRETS.add(secret)
     err = None
     try:
-        return _analyze(Path(video_path), client or new_genai_client(secret), on_cost, on_step, checkpoint)
+        return _analyze(Path(video_path), client or new_genai_client(secret), on_cost, on_step, checkpoint,
+                        parallel=parallel)
     except Exception as e:
         err = safe_error(e, secret)
         if err is None:
@@ -425,13 +432,15 @@ def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=No
     raise err          # raised outside the handler, so the original exception is not attached as context
 
 
-def _analyze(video_path: Path, client, on_cost, on_step, checkpoint=None) -> DraftAnalysis:
+def _analyze(video_path: Path, client, on_cost, on_step, checkpoint=None, parallel: bool = True) -> DraftAnalysis:
     from src.tools.audience.brief import library_label
 
     spent = [0.0]
+    spend_lock = threading.Lock()
 
     def paid(usd: float) -> None:
-        spent[0] += usd
+        with spend_lock:
+            spent[0] += usd
         if on_cost:
             on_cost(usd)
 
@@ -445,36 +454,47 @@ def _analyze(video_path: Path, client, on_cost, on_step, checkpoint=None) -> Dra
                 checkpoint.put(stage, rec)
         return rec
 
+    def gather(jobs: list[tuple[str, Callable[[], dict]]]) -> dict[str, dict]:
+        """Run independent calls, two at a time when ``parallel`` else one after another; results by key."""
+        if not parallel or len(jobs) == 1:
+            return {k: fn() for k, fn in jobs}
+        with ThreadPoolExecutor(max_workers=len(jobs), thread_name_prefix="so-analyze") as ex:
+            return dict(zip((k for k, _ in jobs), ex.map(lambda job: job[1](), jobs)))
+
     step = on_step or (lambda name: None)
     step("measuring")
     st = state()
     n = len(st.lib)
     with tempfile.TemporaryDirectory(prefix="draft_") as tmp:
-        uploads = Path(tmp) / "uploads.json"
+        uploads = {v: Path(tmp) / f"uploads_{v}.json" for v in ("v2", "v3")}
         try:
             blind = blind_copy(video_path, Path(tmp))
             code = measure(blind)
             dur = float(code["duration_s"])
             step("describing")
-            recs = {}
-            for version in ("v2", "v3"):
-                rec = recs[version] = once(f"extract_{version}", lambda: extract(
-                    blind, f"{blind.stem}_{version}", dur, version, client=client, uploads_path=uploads), extraction_cost)
+
+            def extract_call(v):
+                rec = once(f"extract_{v}", lambda: extract(
+                    blind, f"{blind.stem}_{v}", dur, v, client=client, uploads_path=uploads[v]),
+                    extraction_cost)
                 if rec["status"] != "ok":
-                    raise RuntimeError(f"extraction {version} failed: {rec.get('invalid_reason')}")
+                    raise RuntimeError(f"extraction {v} failed: {rec.get('invalid_reason')}")
+                return rec
+
+            recs = gather([(v, lambda v=v: extract_call(v)) for v in ("v2", "v3")])
         finally:
-            delete_uploads(client, uploads)
+            for path in uploads.values():
+                delete_uploads(client, path)
     v2, v3 = recs["v2"], recs["v3"]
     timeline, payoffs = v3["result"]["timeline"], v2["result"]["payoffs"]
     row = draft_row(v2, code, dur, st.lib.df.iloc[0])
     e = draft_embedding(timeline)
     lib = with_draft(st, row, timeline, payoffs, e)
     step("judging")
-    judged = []
-    for variant, arm in (("L0", "E"), ("L2", "T75")):
-        judged.append(once(f"judge_{variant}", lambda: judge_one(lib, n, variant, arm, C.DEFAULT_MODEL, client),
-                           lambda rec: rec["cost_usd"]))
-    a, b = judged
+    judged = gather([(f"{variant}_{arm}", lambda variant=variant, arm=arm: once(
+        f"judge_{variant}", lambda: judge_one(lib, n, variant, arm, C.DEFAULT_MODEL, client),
+        lambda rec: rec["cost_usd"])) for variant, arm in (("L0", "E"), ("L2", "T75"))])
+    a, b = judged["L0_E"], judged["L2_T75"]
     if a["status"] != "ok" or b["status"] != "ok":
         raise RuntimeError(f"judging failed: {a.get('invalid_reason')} / {b.get('invalid_reason')}")
     step("modelling")
