@@ -25,6 +25,7 @@ import logging
 import os
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -88,25 +89,45 @@ def run(bucket, key: str, analyze: Callable, owner: str, budget_usd: float | Non
     base = prefix(key)
     if bucket.stat(base + "result") is not None or not take_lease(bucket, base, owner, now()):
         return DUPLICATE
+    lease_gen = [(bucket.stat(base + "lease") or {}).get("generation")]
+    lease_lost = [False]
     spent = [float((bucket.get_json(base + "status") or {}).get("cost_usd", 0.0))]
     step = [None]
+    lock = threading.Lock()
 
     def progress() -> None:
         bucket.put_json(base + "status", {"step": step[0], "cost_usd": round(spent[0], 6), "at": now()})
-        bucket.put_json(base + "lease", {"owner": owner, "at": now()})
+        if lease_lost[0]:
+            return
+        if lease_gen[0] is not None:
+            ok = bucket.put_json(base + "lease", {"owner": owner, "at": now()}, if_generation=lease_gen[0])
+            if ok:
+                lease_gen[0] = (bucket.stat(base + "lease") or {}).get("generation")
+                if lease_gen[0] is None:
+                    lease_lost[0] = True
+            else:
+                lease_lost[0] = True
+                log.warning("lost lease on %s; skipping lease update", key[:12])
+        else:
+            bucket.put_json(base + "lease", {"owner": owner, "at": now()})
 
     def on_step(name: str) -> None:
-        step[0] = str(name)
-        progress()
+        with lock:
+            step[0] = str(name)
+            progress()
 
     def on_cost(usd: float) -> None:
-        spent[0] += float(usd)
-        progress()
-        if budget_usd is not None and spent[0] > budget_usd + 1e-9:
-            raise BudgetExceeded(f"review cost ${spent[0]:.2f} passed its budget")
+        with lock:
+            spent[0] += float(usd)
+            over = budget_usd is not None and spent[0] > budget_usd + 1e-9
+            progress()
+            if over:
+                raise BudgetExceeded(f"review cost ${spent[0]:.2f} passed its budget")
 
     def finish(body: dict) -> str:
-        bucket.put_json(base + "result", {**body, "cost_usd": round(spent[0], 6)}, only_if_absent=True)
+        with lock:
+            total_cost = round(spent[0], 6)
+        bucket.put_json(base + "result", {**body, "cost_usd": total_cost}, only_if_absent=True)
         for name in [base + "video", base + "lease", *bucket.list(base + "stages/")]:
             bucket.delete(name)
         return DONE
