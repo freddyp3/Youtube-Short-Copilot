@@ -111,14 +111,6 @@ def home_body(base_url: str, cfg) -> str:
         '<div class="step-item"><span class="step-k mono">03 Publish plan</span>'
         '<p>Get a retention graph, drop-off timestamps, edits, and viewer themes.</p></div>'
         '</section>'
-        '<div class="bench-strip">'
-        '<span>Held-out eval:</span>'
-        '<b class="num">0.66 drop moments</b>'
-        '<b class="num">0.63 middle</b>'
-        '<b class="num">0.60 ending</b>'
-        '<b class="num">0.56 opening</b>'
-        f'<a href="{SOURCE_URL}/blob/main/RESULTS.md">RESULTS.md</a>'
-        '</div>'
     )
 
 
