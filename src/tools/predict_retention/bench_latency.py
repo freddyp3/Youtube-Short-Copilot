@@ -19,7 +19,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import pandas as pd
 from dotenv import load_dotenv
 
 from src.tools.predict_retention import tool as P
@@ -40,16 +39,16 @@ def run_one(video: Path, parallel: bool, api_key: str) -> dict:
     def on_step(name: str) -> None:
         marks[name] = time.perf_counter()
 
-    t0 = time.perf_counter()
     out = P.analyze_draft(video, api_key=api_key, on_step=on_step, parallel=parallel)
-    wall = time.perf_counter() - t0
+    end = time.perf_counter()
+    wall = end - marks["start"]
+    ordered = [(s, marks[s]) for s in P.STEPS if s in marks]
     seg = {}
-    prev = marks["start"]
-    for s in P.STEPS:
-        if s in marks:
-            seg[s] = round(marks[s] - prev, 2)
-            prev = marks[s]
-    seg["tail"] = round(wall - (prev - marks["start"]), 2)
+    if ordered:
+        seg["overhead"] = round(ordered[0][1] - marks["start"], 2)
+        for i, (s, start_t) in enumerate(ordered):
+            next_t = ordered[i + 1][1] if i + 1 < len(ordered) else end
+            seg[s] = round(next_t - start_t, 2)
     return {"wall_s": round(wall, 2), "cost_usd": round(out.cost_usd, 4),
             "step_s": seg, "mode": "parallel" if parallel else "sequential"}
 
@@ -82,7 +81,6 @@ def main(argv=None) -> int:
         for video in videos:
             for parallel in ((False, True) if rep % 2 == 0 else (True, False)):
                 tag = f"rep{rep} {'par' if parallel else 'seq'} {video.name}"
-                t0 = time.time()
                 try:
                     r = run_one(video, parallel, api_key)
                 except Exception as e:

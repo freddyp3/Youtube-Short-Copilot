@@ -12,7 +12,7 @@ from pathlib import Path
 
 LEDGER = Path("data/models/judge/ledger.jsonl")
 HARD_CAP_USD = 50.0
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 
 class BudgetExceeded(RuntimeError):
@@ -20,7 +20,10 @@ class BudgetExceeded(RuntimeError):
 
 
 def entries(path: Path = LEDGER) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    with _lock:
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
 def total(path: Path = LEDGER, stage: str | None = None) -> float:
@@ -30,10 +33,13 @@ def total(path: Path = LEDGER, stage: str | None = None) -> float:
 def check(next_call_usd: float, stage: str, stage_cap_usd: float, path: Path = LEDGER,
           hard_cap_usd: float = HARD_CAP_USD) -> None:
     """Raise if this call would take the stage or the whole section over its cap."""
-    if total(path, stage) + next_call_usd > stage_cap_usd:
-        raise BudgetExceeded(f"stage {stage}: ${total(path, stage):.2f} spent, cap ${stage_cap_usd:.2f}")
-    if total(path) + next_call_usd > hard_cap_usd:
-        raise BudgetExceeded(f"section total ${total(path):.2f} spent, hard cap ${hard_cap_usd:.2f}")
+    with _lock:
+        stage_spent = total(path, stage)
+        if stage_spent + next_call_usd > stage_cap_usd:
+            raise BudgetExceeded(f"stage {stage}: ${stage_spent:.2f} spent, cap ${stage_cap_usd:.2f}")
+        all_spent = total(path)
+        if all_spent + next_call_usd > hard_cap_usd:
+            raise BudgetExceeded(f"section total ${all_spent:.2f} spent, hard cap ${hard_cap_usd:.2f}")
 
 
 def record(usd: float, stage: str, what: str, path: Path = LEDGER) -> None:

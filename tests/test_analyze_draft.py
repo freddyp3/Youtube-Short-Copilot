@@ -83,7 +83,7 @@ class Env:
                 raise RuntimeError(f"400 INVALID_ARGUMENT for key {client.key} at {where}") from inner
 
     def extract(self, path, blind_id, dur, version, client=None, uploads_path=None):
-        assert Path(path).exists() and Path(path).parent == self.tmp_dirs[-1]
+        assert Path(path).exists() and Path(path).parent in self.tmp_dirs
         self.extract_clients.append(client)
         self.upload_caches.append(Path(uploads_path))
         cache = json.loads(Path(uploads_path).read_text()) if Path(uploads_path).exists() else {}
@@ -124,7 +124,7 @@ def test_explicit_key_reaches_all_four_calls_and_nothing_else(env, monkeypatch, 
     assert len(caplog.records) == 4 and P.REDACTED in caplog.text
     assert KEY not in caplog.text and all(KEY not in r.getMessage() and KEY not in str(r.args) for r in caplog.records)
     assert out.cost_usd == pytest.approx(0.10) and out.result["cost_usd"] == 0.1
-    assert P._SECRETS == set()
+    assert not P._SECRETS
 
 
 def test_no_key_argument_uses_the_paid_key_from_the_environment(env, monkeypatch):
@@ -158,7 +158,7 @@ def test_key_never_appears_in_a_raised_exception(env, caplog, where):
     shown = str(e) + repr(e) + repr(e.args) + "".join(traceback.format_exception(e)) + caplog.text
     assert KEY not in shown
     assert cleaned_up(env) and env.clients[0].deleted == ["files/v2", "files/v3"]
-    assert P._SECRETS == set()
+    assert not P._SECRETS
 
 
 def test_errors_without_the_key_keep_their_type(env, monkeypatch):
@@ -204,7 +204,7 @@ def test_exception_from_on_cost_aborts_and_cleans_up(env, stop_after, deleted, j
         P.analyze_draft(env.video, api_key=KEY, on_cost=on_cost, on_step=steps.append, parallel=False)
     assert len(costs) == stop_after and len(env.judge_clients) == judged and "modelling" not in steps
     assert cleaned_up(env) and env.clients[0].deleted == deleted
-    assert P._SECRETS == set()
+    assert not P._SECRETS
 
 
 def test_on_step_order(env):
@@ -380,3 +380,74 @@ def test_an_invalid_call_is_not_kept_for_the_retry(env, monkeypatch):
     with pytest.raises(RuntimeError):
         P.analyze_draft(env.video, api_key=KEY, checkpoint=kept)
     assert sorted(kept) == ["extract_v2", "extract_v3"]
+
+
+def test_concurrent_jobs_with_shared_key_keep_redaction_active(env, monkeypatch, tmp_path, caplog):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    vid_a = tmp_path / "a.mp4"
+    vid_b = tmp_path / "b.mp4"
+    vid_a.write_bytes(b"a")
+    vid_b.write_bytes(b"b")
+    b_in_extract = threading.Event()
+    release_b = threading.Event()
+    held_dir = []
+    inner_extract = env.extract
+
+    def extract(path, blind_id, dur, version, client=None, uploads_path=None):
+        if not held_dir:
+            held_dir.append(Path(path).parent)
+            b_in_extract.set()
+            assert release_b.wait(10)
+        return inner_extract(path, blind_id, dur, version, client=client, uploads_path=uploads_path)
+
+    monkeypatch.setattr(P, "extract", extract)
+    with caplog.at_level(logging.INFO), ThreadPoolExecutor(max_workers=1) as ex:
+        fut_b = ex.submit(P.analyze_draft, vid_b, api_key=KEY, parallel=False)
+        assert b_in_extract.wait(10)
+        assert P._SECRETS[KEY] == 1
+        P.analyze_draft(vid_a, api_key=KEY, parallel=False)
+        # Job A is done, but Job B is still running with the same shared KEY.
+        assert P._SECRETS[KEY] == 1
+        caplog.clear()
+        logging.getLogger("concurrent").warning("still running %s", KEY)
+        assert KEY not in caplog.text and P.REDACTED in caplog.text
+        release_b.set()
+        fut_b.result(timeout=10)
+    assert not P._SECRETS
+
+
+def test_concurrent_redaction_and_logging_never_raises(env, monkeypatch):
+    import threading
+
+    errors = []
+    stop = threading.Event()
+
+    def logger_worker():
+        lg = logging.getLogger("stress")
+        while not stop.is_set():
+            try:
+                lg.info("checking %s", KEY)
+            except Exception as exc:
+                errors.append(exc)
+                return
+
+    P._install_redaction()
+    t = threading.Thread(target=logger_worker)
+    t.start()
+    try:
+        for i in range(40):
+            k = f"AIzaSy-concurrent-{i}"
+            with P._SECRETS_LOCK:
+                P._SECRETS[k] += 1
+            logging.getLogger("stress").info("inside %s", k)
+            with P._SECRETS_LOCK:
+                P._SECRETS[k] -= 1
+                if P._SECRETS[k] <= 0:
+                    del P._SECRETS[k]
+    finally:
+        stop.set()
+        t.join(timeout=5)
+    assert errors == []
+    assert not P._SECRETS

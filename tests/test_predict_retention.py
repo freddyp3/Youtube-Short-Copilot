@@ -29,6 +29,18 @@ def test_mid_signal_is_zero_when_gemini_agrees_with_the_reference():
     assert P.mid_signal(better, better, ref)[0] > 0
 
 
+def test_mid_signal_guards_against_zero_at_25():
+    ref = np.full((2, 100), 50.0, dtype=float)
+    ref[1, M.I25] = 0.0
+    p_a = np.zeros((2, 5), dtype=float)
+    p_b = np.zeros((2, 5), dtype=float)
+    p_a[:, 3] = 20.0
+    p_b[:, 3] = 20.0
+    sig = P.mid_signal(p_a, p_b, ref)
+    assert sig.shape == (2,)
+    assert np.all(np.isfinite(sig))
+
+
 def test_draft_row_has_no_outcomes_and_fills_structure():
     template = pd.Series({"video_id": "x", "blind_id": "b", "split": "train", "hold_resid": 3.0, "late_hold": 0.1,
                           "engagedViews": 5000, "duration_s": 20.0, "duration_seconds": 20.0, "published_at": "2024-01-01T00:00:00Z",
@@ -78,6 +90,23 @@ def test_blind_copy_copies_a_real_clip_and_refuses_a_script_file(tmp_path):
         P.blind_copy(concat, tmp_path / "out")
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_blind_copy_preserves_webm_and_measure_succeeds(tmp_path):
+    from src.tools.analyze_video.measure import measure
+
+    clip = tmp_path / "clip.webm"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=2:size=90x160:rate=5",
+                    "-metadata", "title=secret webm title", "-c:v", "libvpx", str(clip)],
+                   check=True, stdin=subprocess.DEVNULL, timeout=120)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    out = P.blind_copy(clip, out_dir)
+    assert out.suffix == ".webm" and out.exists() and out.stat().st_size > 0
+    assert b"secret webm title" not in out.read_bytes() and b"secret webm title" in clip.read_bytes()
+    m = measure(out)
+    assert m["duration_s"] == pytest.approx(2.0, abs=0.3)
+
+
 def test_evidence_is_worded_for_a_reader_and_keeps_the_numbers():
     assert P.EVIDENCE == {
         "early": "Moderate evidence: confirmed on one set of 50 unseen videos (rank correlation 0.56). Predicts direction, not exact numbers.",
@@ -95,3 +124,29 @@ def test_evidence_is_worded_for_a_reader_and_keeps_the_numbers():
 
 def test_curve_grid_has_no_repeated_percent():
     assert P.runtime_pct() == list(range(1, 101)) and [int(v * 100) for v in M.GRID] != P.runtime_pct()   # int() repeated 28
+
+
+def test_bench_latency_run_one_attributes_each_step(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from src.tools.predict_retention import bench_latency as BL
+
+    times = iter([10.0, 10.2, 11.2, 14.2, 17.2, 18.2])
+    monkeypatch.setattr(BL.time, "perf_counter", lambda: next(times))
+
+    def fake_analyze(video, api_key=None, on_step=None, parallel=True):
+        for s in P.STEPS:
+            on_step(s)
+        return SimpleNamespace(cost_usd=0.07)
+
+    monkeypatch.setattr(BL.P, "analyze_draft", fake_analyze)
+    out = BL.run_one(tmp_path / "draft.mp4", parallel=True, api_key="k")
+    assert out["wall_s"] == 8.2
+    assert out["cost_usd"] == 0.07
+    assert out["mode"] == "parallel"
+    assert out["step_s"] == {
+        "overhead": 0.2,
+        "measuring": 1.0,
+        "describing": 3.0,
+        "judging": 3.0,
+        "modelling": 1.0,
+    }

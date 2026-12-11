@@ -8,7 +8,7 @@ import pytest
 from src.evals.hook_test import config as C
 from src.evals.hook_test.gemini_client import (
     DailyQuotaExceeded, GeminiHookTester, estimate_call_cost, is_daily_quota,
-    is_network_error, is_rate_limit, nominal_cost, retry_delay_s)
+    is_network_error, is_rate_limit, nominal_cost, retry_delay_s, sha256_file)
 
 GOOD_JSON = json.dumps({
     "video_description": "desc", "analysis": "scratch pad",
@@ -38,7 +38,8 @@ class FakeFiles:
     def upload(self, file, config=None):
         f = SimpleNamespace(name=f"files/{len(self.uploads)}", state="ACTIVE",
                             uri=f"gs://fake/{len(self.uploads)}",
-                            display_name=getattr(config, "display_name", None))
+                            display_name=getattr(config, "display_name", None),
+                            mime_type=getattr(config, "mime_type", None))
         self.uploads.append((file, config))
         self._files[f.name] = f
         return f
@@ -123,6 +124,86 @@ class TestAnalyze:
         t.upload_video("vAAA111", blind_file)  # cached, no second upload
         assert len(fake.files.uploads) == 1
 
+    def test_upload_fails_immediately_on_failed_state(self, tmp_path, blind_file):
+        fake = FakeClient()
+        sleeps = []
+        get_calls = []
+
+        def upload_failed(file, config=None):
+            f = SimpleNamespace(name="files/0", state="PROCESSING", uri="gs://fake/0")
+            fake.files.uploads.append((file, config))
+            fake.files._files[f.name] = f
+            return f
+
+        def get_failed(name):
+            get_calls.append(name)
+            return SimpleNamespace(name=name, state="FileState.FAILED", uri="gs://fake/0")
+
+        fake.files.upload = upload_failed
+        fake.files.get = get_failed
+        t = GeminiHookTester(client=fake, uploads_path=tmp_path / "u.json",
+                             sleep=sleeps.append, poll_sleep=5.0)
+        with pytest.raises(RuntimeError, match="processing FAILED"):
+            t.upload_video("vAAA111", blind_file)
+        assert len(get_calls) == 1 and sleeps == [5.0]
+
+    def test_upload_retries_transient_errors_and_not_4xx(self, tmp_path, blind_file):
+        fake = FakeClient()
+        attempts = [0]
+        orig_upload = fake.files.upload
+
+        def flaky_upload(file, config=None):
+            attempts[0] += 1
+            if attempts[0] < 3:
+                raise ConnectionError("reset")
+            return orig_upload(file, config=config)
+
+        fake.files.upload = flaky_upload
+        waits = []
+        t = GeminiHookTester(client=fake, uploads_path=tmp_path / "u.json", sleep=waits.append)
+        f = t.upload_video("vAAA111", blind_file)
+        assert f.state == "ACTIVE" and attempts[0] == 3 and len(waits) == 2
+
+        class Err400(Exception):
+            code = 400
+
+        fake2 = FakeClient()
+        fake2.files.upload = lambda file, config=None: (_ for _ in ()).throw(Err400("bad request"))
+        waits2 = []
+        t2 = GeminiHookTester(client=fake2, uploads_path=tmp_path / "u2.json", sleep=waits2.append)
+        with pytest.raises(Err400):
+            t2.upload_video("vAAA111", blind_file)
+        assert waits2 == []
+
+    def test_build_contents_preserves_webm_mime_type(self, tmp_path):
+        webm = tmp_path / "clip.webm"
+        webm.write_bytes(b"webmbytes")
+        fake = FakeClient([fake_resp()])
+        t = GeminiHookTester(client=fake, uploads_path=tmp_path / "u.json", sleep=lambda s: 0)
+        rec = t.analyze("vWEBM", webm, "prompt", 12.0)
+        assert rec["status"] == "ok"
+        _up_file, up_cfg = fake.files.uploads[0]
+        assert up_cfg.mime_type == "video/webm"
+        video_part = fake.models.calls[0]["contents"][0]
+        assert video_part.file_data.mime_type == "video/webm"
+        fallback_contents = t._build_contents(SimpleNamespace(uri="gs://fake/9", name="files/9"), "p", C.FPS, C.MEDIA_RESOLUTION)
+        assert fallback_contents[0].file_data.mime_type == "video/mp4"
+
+    def test_concurrent_uploads_save_valid_json(self, tmp_path):
+        from concurrent.futures import ThreadPoolExecutor
+
+        fake = FakeClient()
+        t = GeminiHookTester(client=fake, uploads_path=tmp_path / "u.json", sleep=lambda s: 0)
+        files = []
+        for i in range(12):
+            p = tmp_path / f"v{i}.mp4"
+            p.write_bytes(f"video-{i}".encode())
+            files.append((f"b{i}", p))
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(lambda item: t.upload_video(*item), files))
+        saved = json.loads((tmp_path / "u.json").read_text())
+        assert set(saved) == {f"b{i}" for i in range(12)}
+
     def test_retry_on_429(self, tmp_path, blind_file):
         fake = FakeClient([Err429("RESOURCE_EXHAUSTED 429"), fake_resp()])
         t = GeminiHookTester(client=fake, uploads_path=tmp_path / "u.json",
@@ -175,6 +256,14 @@ class TestHelpers:
     def test_cost_math(self):
         assert nominal_cost("gemini-3.8-flash", 1_000_000, 1_000_000) == pytest.approx(4.5)
         assert estimate_call_cost("gemini-3.8-flash", 21.0) > 0
+
+    def test_streaming_sha256_file(self, tmp_path):
+        import hashlib
+
+        data = b"0123456789abcdef" * (160 * 1024)  # 2.5 MiB (> 1 MiB chunk)
+        p = tmp_path / "big.bin"
+        p.write_bytes(data)
+        assert sha256_file(p) == hashlib.sha256(data).hexdigest()
 
     def test_429_detection(self):
         assert is_rate_limit(Err429("429"))

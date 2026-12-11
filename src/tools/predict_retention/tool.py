@@ -26,6 +26,7 @@ import os
 import subprocess
 import tempfile
 import threading
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -107,7 +108,7 @@ _STATE: State | None = None
 _STATE_LOCK = threading.Lock()
 _ENCODER = None
 _ENCODER_LOCK = threading.Lock()
-_SECRETS: set[str] = set()
+_SECRETS: Counter[str] = Counter()
 _SECRETS_LOCK = threading.Lock()
 _FACTORY_INSTALLED = False
 
@@ -125,7 +126,9 @@ def gemini_points(ids: list[str], tag: str) -> np.ndarray:
 
 def mid_signal(p_a: np.ndarray, p_b: np.ndarray, ref: np.ndarray) -> np.ndarray:
     m = (p_a + p_b) / 2
-    return m[:, 3] / m[:, 1] - ref[:, M.I75] / ref[:, M.I25]
+    denom = np.where(m[:, 1] > 1e-6, m[:, 1], 1e-6)
+    ref_denom = np.where(ref[:, M.I25] > 1e-6, ref[:, M.I25], 1e-6)
+    return m[:, 3] / denom - ref[:, M.I75] / ref_denom
 
 
 def state() -> State:
@@ -162,7 +165,15 @@ def build_state() -> State:
 def blind_copy(path: Path, out_dir: Path) -> Path:
     """Copy without container metadata, so no title or date travels with the file. Same restrictions as every
     ffmpeg call on a draft: local file only, accepted demuxers only, PATH-only environment, 60 s limit."""
-    out = out_dir / f"draft_{sha256_file(path)[:10]}.mp4"
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=format_name", "-of", "default=nw=1:nk=1", *ff_input(path)],
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=BLIND_COPY_TIMEOUT_S,
+        shell=False, check=False, env=ff_env(),
+    )
+    raw = probe.stdout if probe.returncode == 0 and probe.stdout is not None else b""
+    fmt = (raw.decode(errors="replace") if isinstance(raw, bytes) else str(raw)).strip().lower()
+    ext = ".webm" if ("webm" in fmt or "matroska" in fmt) and "mp4" not in fmt and "mov" not in fmt else ".mp4"
+    out = out_dir / f"draft_{sha256_file(path)[:10]}{ext}"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *ff_input(path), "-map_metadata", "-1", "-c", "copy", str(out)],
                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=BLIND_COPY_TIMEOUT_S,
                    shell=False, check=True, env=ff_env())
@@ -355,9 +366,10 @@ def _install_redaction() -> None:
 
         def factory(*args, **kw):
             rec = inner(*args, **kw)
-            if not _SECRETS:
-                return rec
-            secrets = tuple(_SECRETS)
+            with _SECRETS_LOCK:
+                if not _SECRETS:
+                    return rec
+                secrets = tuple(_SECRETS)
             try:
                 msg = rec.getMessage()
             except Exception:
@@ -416,7 +428,7 @@ def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=No
             raise RuntimeError("GEMINI_API_KEY_PAID not set" if api_key is None else "the supplied Gemini key is empty")
         _install_redaction()
         with _SECRETS_LOCK:
-            _SECRETS.add(secret)
+            _SECRETS[secret] += 1
     err = None
     try:
         return _analyze(Path(video_path), client or new_genai_client(secret), on_cost, on_step, checkpoint,
@@ -428,7 +440,9 @@ def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=No
     finally:
         if secret:
             with _SECRETS_LOCK:
-                _SECRETS.discard(secret)
+                _SECRETS[secret] -= 1
+                if _SECRETS[secret] <= 0:
+                    del _SECRETS[secret]
     raise err          # raised outside the handler, so the original exception is not attached as context
 
 

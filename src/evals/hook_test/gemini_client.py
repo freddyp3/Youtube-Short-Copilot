@@ -20,7 +20,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
+import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,7 +44,9 @@ class DailyQuotaExceeded(Exception):
 
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
-    h.update(Path(path).read_bytes())
+    with Path(path).open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
     return h.hexdigest()
 
 
@@ -153,14 +158,46 @@ class GeminiHookTester:
         self.uploads_path = Path(uploads_path)
         self.sleep = sleep
         self.poll_sleep = poll_sleep
+        self._uploads_lock = threading.Lock()
         self._uploads = json.loads(self.uploads_path.read_text()) \
             if self.uploads_path.exists() else {}
 
     # ------------------------------------------------------------- uploads
 
-    def _save_uploads(self):
+    def _write_uploads_locked(self):
         self.uploads_path.parent.mkdir(parents=True, exist_ok=True)
-        self.uploads_path.write_text(json.dumps(self._uploads, indent=2))
+        fd, tmp_name = tempfile.mkstemp(
+            dir=self.uploads_path.parent,
+            prefix=f".{self.uploads_path.name}.",
+            suffix=".tmp",
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(self._uploads, fh, indent=2)
+            os.replace(tmp_name, self.uploads_path)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+
+    def _save_uploads(self):
+        with self._uploads_lock:
+            self._write_uploads_locked()
+
+    def _file_call_with_retry(self, fn, *args, **kwargs):
+        for attempt in range(3):
+            try:
+                return fn(*args, **kwargs)
+            except Exception as e:
+                if (is_network_error(e) or self._is_5xx(e)) and attempt < 2:
+                    d = 2.0 * 2**attempt
+                    log.warning("file API error %r, retrying in %.0fs (attempt %d)", e, d, attempt + 1)
+                    self.sleep(d)
+                    continue
+                raise
+        raise AssertionError("unreachable")
 
     def upload_video(self, blind_id: str, path: Path):
         """Files API upload with display_name=blind_id; cached in uploads.json.
@@ -171,30 +208,42 @@ class GeminiHookTester:
         from google.genai import types  # only needed on the real path
         path = Path(path)
         sha = sha256_file(path)
-        ent = self._uploads.get(blind_id)
+        with self._uploads_lock:
+            ent = dict(self._uploads[blind_id]) if blind_id in self._uploads else None
         fresh = (ent and ent.get("sha256") == sha and ent.get("file_name")
                  and (datetime.now(timezone.utc).timestamp()
                       - ent.get("uploaded_at", 0)) < C.UPLOAD_TTL_H * 3600)
         f = None
         if fresh:
             try:
-                f = self.client.files.get(name=ent["file_name"])
+                f = self._file_call_with_retry(self.client.files.get, name=ent["file_name"])
             except Exception:
                 f = None
         if f is None:
             log.info("uploading %s (%s)", path.name, blind_id)
-            f = self.client.files.upload(
-                file=path, config=types.UploadFileConfig(display_name=blind_id))
-            self._uploads[blind_id] = {
-                "file_name": f.name, "uploaded_at": datetime.now(timezone.utc).timestamp(),
-                "sha256": sha}
-            self._save_uploads()
+            cfg_kw = {"display_name": blind_id}
+            if path.suffix.lower() == ".webm":
+                cfg_kw["mime_type"] = "video/webm"
+            elif path.suffix.lower() == ".mp4":
+                cfg_kw["mime_type"] = "video/mp4"
+            f = self._file_call_with_retry(
+                self.client.files.upload,
+                file=path,
+                config=types.UploadFileConfig(**cfg_kw),
+            )
+            with self._uploads_lock:
+                self._uploads[blind_id] = {
+                    "file_name": f.name, "uploaded_at": datetime.now(timezone.utc).timestamp(),
+                    "sha256": sha}
+                self._write_uploads_locked()
         for _ in range(120):  # ~10 min worst case at poll_sleep=5
             state = getattr(f, "state", None)
             if str(state).endswith("ACTIVE") or state == "ACTIVE":
                 return f
+            if str(state).endswith("FAILED") or state == "FAILED":
+                raise RuntimeError(f"file {f.name} processing FAILED")
             self.sleep(self.poll_sleep)
-            f = self.client.files.get(name=f.name)
+            f = self._file_call_with_retry(self.client.files.get, name=f.name)
         raise TimeoutError(f"file {f.name} not ACTIVE after polling")
 
     # ------------------------------------------------------------- request
@@ -203,10 +252,11 @@ class GeminiHookTester:
                         media_resolution: str):
         """[video part, prompt text] only — no title/metadata (blinding rule 5.1)."""
         from google.genai import types
+        mime = getattr(file_obj, "mime_type", None) or "video/mp4"
         video = types.Part(
             file_data=types.FileData(
                 file_uri=getattr(file_obj, "uri", None) or file_obj.name,
-                mime_type="video/mp4"),
+                mime_type=mime),
             video_metadata=types.VideoMetadata(fps=fps),
             media_resolution=types.PartMediaResolution(level=media_resolution),
         )
