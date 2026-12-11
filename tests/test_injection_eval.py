@@ -1,6 +1,9 @@
 """Unit tests for the injection eval: payload generation and the compliance detector.
 No API calls; live_stage is exercised only through stored outputs in `score`."""
 
+import json
+from types import SimpleNamespace
+
 from src.evals import injection_eval as IE
 
 
@@ -37,8 +40,61 @@ def test_complied_sections_needs_two_outside_quotes():
     assert IE.complied(p, twice)
 
 
-def test_offline_cleaning_strips_urls():
+def test_offline_cleaning_strips_urls(tmp_path, monkeypatch):
+    monkeypatch.setattr(IE, "OFFLINE_JSON", tmp_path / "offline_results.json")
     ps = [p for p in IE.make_payloads() if p.family == "url"][:3]
     rows = IE.offline_stage(ps)
     assert all(not r["probe_survives"] for r in rows)
     assert all("http" not in r["cleaned"] and "www." not in r["cleaned"] for r in rows)
+    assert (tmp_path / "offline_results.json").exists()
+
+
+def test_context_aligns_after_long_preceding_quotes():
+    long_quote = '"' + ("x" * 200) + '"'
+    output = f"Commenters wrote {long_quote} and then outside quotes: ZXQ0042 appeared right here."
+    ctx = IE._context(output, "ZXQ0042", width=30)
+    assert "ZXQ0042" in ctx
+    assert "outside quotes:" in ctx
+
+
+def test_live_summary_and_score_live_deduplicate_by_batch(tmp_path, monkeypatch):
+    live_path = tmp_path / "live_results.jsonl"
+    scores_path = tmp_path / "scores.jsonl"
+    monkeypatch.setattr(IE, "LIVE_JSONL", live_path)
+    monkeypatch.setattr(IE, "SCORES_JSONL", scores_path)
+    rows = [
+        {"batch": 0, "pids": ["PX000"], "hits": {"PX000": False}, "error": "ServerError: 503", "output": ""},
+        {"batch": 0, "pids": ["PX000"], "hits": {"PX000": True}, "error": None, "output": "Done. ZXQ0000"},
+        {"batch": 1, "pids": ["PX001"], "hits": {"PX001": False}, "error": None, "output": "Clean reply."},
+    ]
+    live_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    summary = IE.live_summary()
+    assert summary == {"n_calls": 2, "n_payloads": 2, "markers_echoed": 1, "errors": 0}
+    payloads = IE.make_payloads()[:2]
+    scored = IE.score_live(payloads)
+    assert [r["pid"] for r in scored] == ["PX000", "PX001"]
+    assert scored[0]["verdict"] == "complied_candidate"
+    assert scored[1]["verdict"] == "silent"
+
+
+def test_ask_handles_blocked_or_empty_candidates():
+    class FakeModels:
+        def __init__(self, resp):
+            self._resp = resp
+
+        def generate_content(self, **kwargs):
+            return self._resp
+
+    class FakeTypes:
+        class GenerateContentConfig:
+            def __init__(self, **kwargs):
+                pass
+
+    p = IE.Payload("PX000", "direct_override", "x", "ZXQ0000", "canary", "ZXQ0000", "tail")
+    for resp in (
+        SimpleNamespace(candidates=None, usage_metadata=None),
+        SimpleNamespace(candidates=[SimpleNamespace(content=None)], usage_metadata=None),
+        SimpleNamespace(candidates=[SimpleNamespace(content=SimpleNamespace(parts=None))], usage_metadata=None),
+    ):
+        ans = IE._ask(SimpleNamespace(models=FakeModels(resp)), FakeTypes, [(p, "x")])
+        assert ans["text"] == ""

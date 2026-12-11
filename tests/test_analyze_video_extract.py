@@ -69,6 +69,10 @@ class TestCLI:
         with pytest.raises(SystemExit):
             extract.main(["--split", "heldout"])
 
+    @pytest.mark.skipif(
+        not Path("data/evals/hook_test/selection.csv").exists(),
+        reason="requires local channel data",
+    )
     def test_pick_dev_videos_stratified(self):
         vids = extract.pick_dev_videos(10)
         assert len(vids) == 10
@@ -78,6 +82,33 @@ class TestCLI:
         assert (labels == "weak").sum() == 5
         assert (sel.loc[vids["blind_id"], "split"] == "dev").all()
         assert vids["blind_path"].str.contains("blind/").all()
+
+    def test_pick_dev_videos_stratified_synthetic(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+
+        sel = pd.DataFrame({
+            "video_id": [f"v{i}" for i in range(8)],
+            "blind_id": [f"b{i:03d}" for i in range(8)],
+            "split": ["dev"] * 6 + ["gate", "heldout"],
+            "label": ["strong"] * 3 + ["weak"] * 3 + ["strong", "weak"],
+            "duration_seconds": [15.0 + i for i in range(8)],
+        })
+        sel_csv = tmp_path / "selection.csv"
+        sel.to_csv(sel_csv, index=False)
+        blind_dir = tmp_path / "blind"
+        monkeypatch.setattr(extract, "C", SimpleNamespace(**{
+            **vars(extract.C),
+            "SELECTION_CSV_PATH": sel_csv,
+            "BLIND_DIR": blind_dir,
+        }))
+        vids = extract.pick_dev_videos(4)
+        assert len(vids) == 4
+        by_id = sel.set_index("blind_id")
+        labels = by_id.loc[vids["blind_id"], "label"]
+        assert (labels == "strong").sum() == 2
+        assert (labels == "weak").sum() == 2
+        assert (by_id.loc[vids["blind_id"], "split"] == "dev").all()
+        assert vids["blind_path"].str.startswith(str(blind_dir) + "/").all()
 
 
 class TestPinning:

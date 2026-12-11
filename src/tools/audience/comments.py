@@ -31,6 +31,7 @@ def export_dir() -> Path:
 def clean_comments(comments: pd.DataFrame, own_channel_id: str) -> pd.DataFrame:
     """video_id, text, like_count for top-level comments by viewers, most liked first; @mentions removed."""
     c = comments[~comments["is_reply"].astype(bool) & (comments["author_channel_id"] != own_channel_id)]
+    c = c[c["text_original"].notna()]
     text = c["text_original"].astype(str).map(lambda t: MENTION.sub("", t).strip())
     out = pd.DataFrame({"video_id": c["video_id"].to_numpy(), "text": text.to_numpy(),
                         "like_count": c["like_count"].fillna(0).astype(int).to_numpy()})
@@ -66,9 +67,9 @@ def similar_past_shorts(lib, i: int, comments: pd.DataFrame, k: int = K, n_comme
 def centroids(comments: pd.DataFrame, ids: list[str], path: Path = EMB_NPZ) -> tuple[np.ndarray, np.ndarray]:
     """(n, d) mean comment embedding per video (unit length) and the number of comments used."""
     if path.exists():
-        z = np.load(path, allow_pickle=False)
-        if z["ids"].tolist() == ids:
-            return z["cent"], z["n"]
+        with np.load(path, allow_pickle=False) as z:
+            if z["ids"].tolist() == ids:
+                return z["cent"], z["n"]
     from sentence_transformers import SentenceTransformer
 
     c = comments[comments["video_id"].isin(set(ids))]

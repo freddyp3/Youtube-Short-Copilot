@@ -2,7 +2,6 @@
 
 import copy
 import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -10,8 +9,6 @@ import pytest
 
 from src.tools.analyze_video import ab_score as A
 from src.tools.analyze_video.schema import windows
-
-REAL_RUN = Path("data/features/gemini/raw/20261104T023841Z_4d7bfb6")
 
 
 # ----------------------------------------------------------------- reference values
@@ -52,8 +49,42 @@ def test_ts_stats():
 
 @pytest.fixture
 def template_result():
-    rec = json.loads(sorted(REAL_RUN.glob("*__r1.json"))[0].read_text())
-    return rec["result"]
+    return {
+        "timeline": "00:00.0 - 00:07.4: Shop preview.\n00:07.8 - 00:14.2: Reveal.\n00:14.2 - 00:17.0: Outro.",
+        "payoffs": [{"t_s": 7.8, "kind": "punchline", "weight": 3}],
+        "format_macro": "menu_showcase",
+        "voice": "none",
+        "text_role": "narrative",
+        "t_first_event_s": 0.0,
+        "opening_frame": "menu_or_lobby",
+        "t_premise_clear_s": 0.0,
+        "premise_type": "explicit_question_or_tease",
+        "premise_legible_muted": True,
+        "premise_legible_nonplayer": False,
+        "arc": "single_peak",
+        "resolution": "resolved",
+        "twist": True,
+        "surprise_peak": "strong",
+        "dead_time_s": 0.0,
+        "beat_before_main_payoff": False,
+        "info_new_per_5s": "medium",
+        "main_payoff_legible_muted": True,
+        "ending": "outro_or_black",
+        "loop_seam": "broken",
+        "rewatch_trigger": "none",
+        "audio_bed": "music",
+        "audio_visual_sync": False,
+        "t_audio_change_s": None,
+        "audio_carries_payoff": False,
+        "primary_appeal": "humor",
+        "relatability": "in_group_reference",
+        "game_moment_kind": "glitch_or_bug",
+        "big_number_on_screen": False,
+        "low_health_visible": False,
+        "result_screen_shown": False,
+        "uncertain_fields": [],
+        "notes": "",
+    }
 
 
 def fake_sel(tmp_path):

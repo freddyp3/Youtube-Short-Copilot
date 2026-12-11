@@ -224,3 +224,14 @@ def test_brief_survives_an_empty_draft_and_no_neighbours(st):
     b = B.audience_brief({"timeline": []}, [])
     assert b["draft_description_untrusted_text"] == [] and b["your_viewers"]["n_comments"] == 0
     assert all(g["count"] == 0 for g in b["your_viewers"]["groups"])
+
+
+def test_clean_text_strips_dangerous_uris_and_control_bidi():
+    raw = "click javascript:alert(1) or data:text/html,<script> and \u202eevil\x00\x07\u2066text\u2069"
+    cleaned = B.clean_text(raw, 200)
+    assert "javascript:" not in cleaned.lower()
+    assert "data:" not in cleaned.lower()
+    assert cleaned.count("[link]") == 2
+    for bad in ("\u202e", "\x00", "\x07", "\u2066", "\u2069"):
+        assert bad not in cleaned
+    assert "eviltext" in cleaned

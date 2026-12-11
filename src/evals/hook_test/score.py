@@ -291,7 +291,8 @@ def score_run(raw_dir: Path, run_id: str, selection: pd.DataFrame | None = None,
         split = vids_b["split"].mode().iat[0]
     vids = sel[sel["split"] == split].copy()
 
-    exp = load_export(export_dir) if export_dir or (C.EXPORT_BASE).exists() else None
+    need_export = titles is None or retention is None
+    exp = load_export(export_dir) if need_export and (export_dir or C.EXPORT_BASE.exists()) else None
     if retention is None:
         retention = exp.retention if exp else pd.DataFrame()
     if titles is None and exp is not None:
