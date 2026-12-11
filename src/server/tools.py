@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -25,7 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.server import config
+from src.server import chart, config
 from src.server.quota import Quota
 from src.server.store import DONE, EXPIRED, FAILED, PROCESSING, WAITING, Draft, Store, init_schema, transaction
 
@@ -301,7 +302,74 @@ def _time_of(moment) -> float:
     return float(t) if isinstance(t, (int, float)) and not isinstance(t, bool) and t == t else float("inf")
 
 
-def _wrap_retention(result: dict) -> dict:
+def _fmt_ts(seconds: float) -> str:
+    return chart.format_ts(seconds)
+
+
+def _num(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    v = float(value)
+    return v if math.isfinite(v) else None
+
+
+def _chart_points(result: dict) -> list[dict]:
+    """Compact ~11-point timestamped series + drop-moment samples for text-only clients."""
+    dur = _num(result.get("duration_s"))
+    curve, ref = result.get("curve"), result.get("reference")
+    if dur is None or dur <= 0 or not isinstance(curve, dict) or not isinstance(ref, dict):
+        return []
+    pcts, draft_y, ref_y = curve.get("pct_of_runtime"), curve.get("viewers_per_100"), ref.get("viewers_per_100")
+    if not (isinstance(pcts, list) and isinstance(draft_y, list) and isinstance(ref_y, list)):
+        return []
+    n = len(pcts)
+    if n < 2 or len(draft_y) != n or len(ref_y) != n:
+        return []
+    if not all(_num(x) is not None for x in (*pcts, *draft_y, *ref_y)):
+        return []
+    lo, hi = curve.get("lower"), curve.get("upper")
+    has_band = (isinstance(lo, list) and isinstance(hi, list) and len(lo) == n == len(hi)
+                and all(_num(x) is not None for x in (*lo, *hi)))
+    targets = [float(p) for p in range(0, 100, 10)] + [99.0]
+    for m in (result.get("drop_moments") or ()):
+        if isinstance(m, dict) and (ts := _num(m.get("t_s"))) is not None:
+            pct = max(0.0, min(99.0, (ts / dur) * 100.0))
+            if all(abs(pct - existing) > 2.0 for existing in targets):
+                targets.append(pct)
+    indices = sorted({min(range(n), key=lambda i: abs(float(pcts[i]) - target)) for target in targets})
+    points = []
+    for i in indices:
+        t = max(0.0, min(dur, (float(pcts[i]) / 100.0) * dur))
+        pt = {"t_s": round(t, 1), "label": _fmt_ts(t), "draft": round(float(draft_y[i]), 1),
+              "typical": round(float(ref_y[i]), 1)}
+        if has_band:
+            pt["band_low"] = round(max(float(lo[i]), 0.0), 1)
+            pt["band_high"] = round(float(hi[i]), 1)
+        points.append(pt)
+    return points
+
+
+def _pacing_snapshot(artifacts: dict | None) -> dict | None:
+    """Grounded code-measured pacing/structure timings saved in ``draft.artifacts['structure']``."""
+    struct = artifacts.get("structure") if isinstance(artifacts, dict) else None
+    if not isinstance(struct, dict):
+        return None
+    out: dict = {}
+    for src, dst, digits in (("t_premise_clear_s", "premise_clear_s", 1), ("tail_all", "tail_after_payoff_s", 1),
+                             ("dead_time_s", "dead_time_s", 1), ("cuts_per_s", "cuts_per_s", 2)):
+        if (v := _num(struct.get(src))) is not None:
+            out[dst] = round(v, digits)
+    if (v := _num(struct.get("payoff_count_all"))) is not None:
+        out["payoff_count"] = int(round(v))
+    if (v := _num(struct.get("main_payoff_frac"))) is not None:
+        out["main_payoff_pct"] = int(round(100.0 * v))
+    arc = struct.get("arc")
+    if isinstance(arc, str) and (cleaned := " ".join(arc.split())[:40]):
+        out["arc"] = cleaned
+    return out or None
+
+
+def _wrap_retention(result: dict, artifacts: dict | None = None) -> dict:
     """The stored prediction with its model-written fields cleaned and announced as data. No stored field is
     renamed. Added for the reader: ``how_to_read``, a ``name`` per segment, and a ``rank`` per drop moment (the
     stored order is the model's: largest expected loss first), with the moments returned in time order."""
@@ -322,6 +390,10 @@ def _wrap_retention(result: dict) -> dict:
                 if "reason" in d:
                     d["reason"] = _quote(d["reason"])
         out["drop_moments"] = sorted(moments, key=_time_of)
+    if pts := _chart_points(out):
+        out["chart_points"] = pts
+    if snap := _pacing_snapshot(artifacts):
+        out["pacing_snapshot"] = snap
     out.pop("status", None), out.pop("message", None)
     return {"status": DONE, "untrusted_note": UNTRUSTED_NOTE, "model_written_fields": MODEL_WRITTEN_FIELDS,
             "how_to_read": HOW_TO_READ, **out,
@@ -343,7 +415,7 @@ def get_retention(ctx: Ctx, draft_id: str, wait_s: int = WAIT_DEFAULT_S) -> dict
         return _not_found()
     if draft.status != DONE or not isinstance(draft.result, dict):
         return fit({**_state(ctx, draft), "usage": _usage(ctx)})
-    return fit(_wrap_retention(draft.result))
+    return fit(_wrap_retention(draft.result, draft.artifacts))
 
 
 def _done_artifacts(ctx: Ctx, draft_id) -> tuple[dict | None, dict | None]:

@@ -75,7 +75,8 @@ class Env:
         r = self.rpc(client, "tools/call", {"name": name, "arguments": arguments or {}}, **kw)
         assert r.status_code == 200, r.text
         content = r.json()["result"]["content"]
-        assert len(content) == 1 and content[0]["type"] == "text"
+        assert content and content[0]["type"] == "text"
+        assert all(c["type"] == "image" for c in content[1:])
         return json.loads(content[0]["text"])
 
     def upload(self, client, url: str, clip: Path | bytes, key: str | None = None):
@@ -357,6 +358,11 @@ def test_full_flow_upload_then_results(env, clips, tmp_path):
         assert [(d["t_s"], d["rank"]) for d in got["drop_moments"]] == [(2.0, 1), (7.0, 2)]
         env.idle()
         assert env.call(c, "get_draft_status", {"draft_id": start["draft_id"]})["status"] == "done"
+        raw_ret = env.rpc(c, "tools/call", {"name": "get_retention", "arguments": {"draft_id": start["draft_id"], "wait_s": 20}})
+        ret_content = raw_ret.json()["result"]["content"]
+        assert len(ret_content) == 2 and ret_content[1]["type"] == "image" and ret_content[1]["mimeType"] == "image/png"
+        import base64
+        assert base64.b64decode(ret_content[1]["data"]).startswith(b"\x89PNG")
         similar = env.call(c, "get_similar_shorts", {"draft_id": start["draft_id"], "k": 3})
         assert similar["match_quality"] == "close matches" and "note" not in similar
         assert similar["status"] == "done" and [s["label"] for s in similar["similar_past_shorts"]] == [

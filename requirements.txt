@@ -20,3 +20,4 @@ numpy==2.5.3
 starlette==1.10.0
 anyio==4.15.1
 httpx==0.28.1
+pillow==13.0.0

@@ -36,10 +36,12 @@ token, an upload id, a path, a query string or a body; uvicorn's own access log 
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import contextvars
 import html
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -72,7 +74,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from src.server import config, front, media, notify, oauth, pages, tools
+from src.server import chart, config, front, media, notify, oauth, pages, tools
 from src.server.auth import FailureLimiter, Tokens
 from src.server.jobs import JobRefused, JobRunner, file_sha256
 from src.server.quota import LimitReached, Quota
@@ -506,8 +508,25 @@ class McpAuth:
 
 # -------------------------------------------------------------------------------------------------------------- MCP
 
-def _tool_result(result: dict, is_error: bool = False) -> types.CallToolResult:
-    return types.CallToolResult(content=[types.TextContent(type="text", text=tools.dumps(result))], is_error=is_error)
+def _tool_result(result: dict, is_error: bool = False, extra: list | None = None) -> types.CallToolResult:
+    content = [types.TextContent(type="text", text=tools.dumps(result)), *(extra or ())]
+    return types.CallToolResult(content=content, is_error=is_error)
+
+
+def _content_from_raw(blocks: list[dict]) -> tuple[dict | None, list]:
+    """Rehydrate raw upstream JSON-RPC content blocks into MCP SDK content objects."""
+    parsed = None
+    out: list = []
+    for block in blocks:
+        kind = block.get("type")
+        if kind == "text" and isinstance(block.get("text"), str):
+            if parsed is None:
+                with contextlib.suppress(ValueError, TypeError):
+                    parsed = json.loads(block["text"])
+            out.append(types.TextContent(type="text", text=block["text"]))
+        elif kind == "image" and isinstance(block.get("data"), str) and isinstance(block.get("mimeType"), str):
+            out.append(types.ImageContent(type="image", data=block["data"], mime_type=block["mimeType"]))
+    return parsed, out
 
 
 def check_arguments(tool: types.Tool, arguments) -> str | None:
@@ -558,6 +577,16 @@ def build_mcp(state: AppState) -> Server:
             if state.tool_threads is None:
                 state.tool_threads = anyio.CapacityLimiter(MAX_TOOL_THREADS)
             if state.upstream is not None:
+                if hasattr(state.upstream, "call_content"):
+                    answer = await anyio.to_thread.run_sync(state.upstream.call_content, token_id, tool.name, arguments,
+                                                            limiter=state.tool_threads)
+                    if answer is None:
+                        info.outcome = "offline"
+                        return _tool_result({"status": "offline", "message": front.MSG_OFFLINE})
+                    blocks, is_error = answer
+                    parsed, content = _content_from_raw(blocks)
+                    info.outcome = str(parsed.get("status", "-"))[:40] if isinstance(parsed, dict) else "-"
+                    return types.CallToolResult(content=content, is_error=is_error)
                 answer = await anyio.to_thread.run_sync(state.upstream.call, token_id, tool.name, arguments,
                                                         limiter=state.tool_threads)
                 result, is_error = answer if answer is not None else ({"status": "offline", "message": front.MSG_OFFLINE}, False)
@@ -574,9 +603,20 @@ def build_mcp(state: AppState) -> Server:
             left = state.calls.get(token_id, 1) - 1
             state.calls.pop(token_id, None) if left <= 0 else state.calls.__setitem__(token_id, left)
         info.outcome = str(result.get("status", "-"))[:40]
-        if tool.name == "get_retention" and isinstance(result.get("cost_usd"), (int, float)):
-            info.cost_usd = float(result["cost_usd"])
-        return _tool_result(result)
+        extra: list | None = None
+        if tool.name == "get_retention":
+            if isinstance(result.get("cost_usd"), (int, float)):
+                info.cost_usd = float(result["cost_usd"])
+            if result.get("status") == "done":
+                try:
+                    png = await anyio.to_thread.run_sync(chart.render_retention_png, result, limiter=state.tool_threads)
+                except Exception as exc:
+                    log.warning("retention chart failed class=%s", type(exc).__name__)
+                    png = None
+                if png:
+                    extra = [types.ImageContent(type="image", data=base64.b64encode(png).decode("ascii"),
+                                                mime_type="image/png")]
+        return _tool_result(result, extra=extra)
 
     base = state.cfg.PUBLIC_BASE_URL
     icons = [types.Icon(src=f"{base}/icon.png", mime_type="image/png", sizes=["512x512"]),

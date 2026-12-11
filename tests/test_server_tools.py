@@ -262,6 +262,11 @@ def test_get_retention_returns_the_result_with_model_text_marked_as_data(env, tm
                                  {"t_s": 15.0, "reason": "payoff is over", "rank": 1}]          # time order, rank kept
     assert "rank" in r["message"] and "largest expected loss" in r["message"] and "time order" in r["message"]
     assert r["how_to_read"] == tools.HOW_TO_READ and r["how_to_read"].startswith("Verdicts compare this draft with the channel's")
+    assert len(r["chart_points"]) >= 10
+    assert r["chart_points"][0]["label"] == "0:00" and "draft" in r["chart_points"][0] and "typical" in r["chart_points"][0]
+    assert any(pt["t_s"] == 3.0 for pt in r["chart_points"]) and any(pt["t_s"] == 15.0 for pt in r["chart_points"])
+    assert r["pacing_snapshot"] == {"tail_after_payoff_s": 2.0, "arc": "build"}
+    assert "chart_points" not in json.dumps(env.store.get_draft(draft.id, "tok-a").result)
     assert "['" not in text and "rank" not in json.dumps(env.store.get_draft(draft.id, "tok-a").result)   # stored result untouched
     assert "evil.example" not in text and "video_id" not in r and r["debug"] == {"kept": 1}
     assert env.sleeps == []

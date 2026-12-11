@@ -51,6 +51,27 @@ def test_a_tool_call_at_the_front_runs_at_home_as_the_signed_in_user(pair):
     assert status["status"] == "waiting_for_upload"
 
 
+def test_front_forwards_retention_png_image_from_home(pair):
+    import base64
+    from test_server_tools import make_artifacts, make_result
+
+    fr, fc, home, hc, wire = pair
+    got = sign_in(fc, "g-owner")
+    start = fr.call(fc, "start_draft", headers=bearer(got["access_token"]))
+    draft_id = start["draft_id"]
+    draft = home.state.store.get_draft(draft_id, fr.state.users.all()[0].id)
+    home.state.store.claim_upload(draft.upload_id)
+    home.state.store.start_processing(draft_id, "server")
+    home.state.store.finish(draft_id, make_result(), make_artifacts(), 0.02)
+    r = fr.rpc(fc, "tools/call", {"name": "get_retention", "arguments": {"draft_id": draft_id, "wait_s": 0}},
+               headers=bearer(got["access_token"]))
+    assert r.status_code == 200
+    content = r.json()["result"]["content"]
+    assert len(content) == 2 and content[0]["type"] == "text"
+    assert content[1]["type"] == "image" and content[1]["mimeType"] == "image/png"
+    assert base64.b64decode(content[1]["data"]).startswith(b"\x89PNG")
+
+
 def test_with_the_home_server_off_sign_in_still_works_and_tools_say_offline(pair):
     fr, fc, home, hc, wire = pair
     wire.online = False
