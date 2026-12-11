@@ -810,3 +810,78 @@ def test_start_up_runs_a_cut_off_review_again_and_fails_the_ones_it_cannot(tmp_p
     with client_of(again):
         again.idle()
     assert again.seen == [] and store.get_draft(drafts["again"].id, "tok-again").attempts == 2
+
+
+def test_health_and_ready_endpoints(tmp_path):
+    gate, fail = threading.Event(), {"err": False}
+
+    def warm():
+        gate.wait(5)
+        if fail["err"]:
+            raise RuntimeError("warm failed")
+
+    env = Env(tmp_path / "ok", warm=warm)
+    with client_of(env) as c:
+        assert c.get("/health").json() == {"ok": True}
+        r = c.get("/ready")
+        assert r.status_code == 503 and r.json() == {"ready": False}
+        assert r.headers["cache-control"] == "no-store"
+        gate.set()
+        assert env.state.ready.wait(5)
+        ok = c.get("/ready")
+        assert ok.status_code == 200 and ok.json() == {"ready": True}
+
+    gate2 = threading.Event()
+    fail["err"] = True
+    env2 = Env(tmp_path / "fail", warm=lambda: (gate2.wait(5), (_ for _ in ()).throw(RuntimeError("boom"))))
+    with client_of(env2) as c:
+        gate2.set()
+        assert env2.state.ready.wait(5)
+        r2 = c.get("/ready")
+        assert r2.status_code == 503 and r2.json() == {"ready": False}
+
+
+def test_chunked_empty_part_flood_is_cut_off(tmp_path):
+    env = Env(tmp_path, cfg={"MAX_UPLOAD_BYTES": 4096})
+    with client_of(env) as c:
+        start = env.call(c, "start_draft")
+        path = start["upload_url"].removeprefix(BASE)
+
+        def flood():
+            part = b"--bnd\r\nContent-Disposition: form-data; name=\"other\"\r\n\r\n\r\n"
+            for _ in range(2500):
+                yield part
+            yield b"--bnd--\r\n"
+
+        r = c.post(path, content=flood(), headers={"Content-Type": "multipart/form-data; boundary=bnd"})
+        assert r.status_code == 413
+
+
+def test_retry_after_error_preserves_pay_key_without_action_attr(tmp_path, clips):
+    env = Env(tmp_path)
+    with client_of(env) as c:
+        start = env.call(c, "start_draft")
+        path = start["upload_url"].removeprefix(BASE)
+        r2 = c.post(path, files={"video": ("my holiday.mp4", clips["short"].read_bytes(), "video/mp4")},
+                    data={"pay": "key", "gemini_key": FAKE_KEY})
+        assert r2.status_code == 400
+        assert 'name="gemini_key"' in r2.text
+        assert "action=" not in r2.text
+
+
+def test_upload_form_wipes_key_even_on_early_error():
+    async def run():
+        form = A.UploadForm(b"bnd")
+
+        async def bad_body():
+            yield b"--bnd\r\nContent-Disposition: form-data; name=\"gemini_key\"\r\n\r\nSECRET_KEY_12345"
+            raise A.ClientDisconnect()
+
+        with pytest.raises(A.ClientDisconnect):
+            async for _ in form.file_chunks(bad_body()):
+                pass
+        assert form._key == bytearray(b"SECRET_KEY_12345")
+        assert form.take_key() == "SECRET_KEY_12345"
+        assert form._key == bytearray()
+
+    anyio.run(run)

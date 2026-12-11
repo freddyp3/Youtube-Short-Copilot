@@ -304,3 +304,79 @@ def test_the_owner_can_list_approve_block_and_count(env, clips, capsys):
         assert env.rpc(c, "tools/list", headers=bearer(got["access_token"])).status_code == 401
         assert U.stats(db, now=env.t)["blocked"] == 1
         assert U.main(["--db", db, "stats"]) == 0 and "signups" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("bad_uri", [
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "http://evil.example.com/cb",
+    "https://user:pass@claude.ai/cb",
+    "https://claude.ai/cb#frag",
+])
+def test_register_rejects_unsafe_redirect_uris(env, bad_uri):
+    with client_of(env) as c:
+        r = c.post("/register", json={"redirect_uris": [bad_uri], "client_name": "Bad",
+                                      "token_endpoint_auth_method": "none",
+                                      "grant_types": ["authorization_code"], "response_types": ["code"]})
+        assert r.status_code == 400
+        assert r.json()["error"] == "invalid_redirect_uri"
+
+
+@pytest.mark.parametrize("good_uri", [
+    "https://claude.ai/api/mcp/auth_callback",
+    "http://127.0.0.1:8080/callback",
+    "http://localhost/callback",
+    "claude://callback",
+])
+def test_register_allows_safe_redirect_uris(env, good_uri):
+    with client_of(env) as c:
+        assert register(c, redirect=good_uri)
+
+
+def test_authorize_flood_does_not_evict_active_consent_tickets(env, monkeypatch):
+    monkeypatch.setattr(oauth, "MAX_PENDING", 10)
+    with client_of(env) as c:
+        cid = register(c)
+        state = to_google(c, cid, state="target")
+        r = back_from_google(c, state, "g-owner")
+        ticket = ticket_of(r.text)
+        for i in range(15):
+            to_google(c, cid, state=f"flood-{i}")
+        done = consent(c, ticket, "allow")
+        assert done.status_code == 302 and "code=" in done.headers["location"]
+
+
+def test_chunked_consent_post_without_content_length_works(env):
+    from urllib.parse import urlencode
+
+    with client_of(env) as c:
+        cid = register(c)
+        r = back_from_google(c, to_google(c, cid), "g-owner")
+        ticket = ticket_of(r.text)
+        payload = urlencode({"ticket": ticket, "choice": "allow"}).encode()
+
+        def chunks():
+            yield payload[:10]
+            yield payload[10:]
+
+        res = c.post(oauth.CONSENT_PATH, content=chunks(),
+                     headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
+        assert res.status_code == 302 and "code=" in res.headers["location"]
+
+
+def test_users_usage_does_not_double_count_inflight_reservation_and_cost(tmp_path):
+    from src.server import config as C, quota as Q, store as S, users as U
+
+    db = tmp_path / "db.sqlite3"
+    st = S.Store(db, lambda: 100.0)
+    cfg = C.load({}, DATA_DIR=tmp_path, PUBLIC_BASE_URL=BASE, EST_COST_PER_DRAFT_USD=0.12)
+    qt = Q.Quota(db, lambda: 100.0, cfg)
+    d = st.create_draft("u_11112222")
+    st.claim_upload(d.upload_id)
+    qt.check_and_reserve("u_11112222", d.id, "server")
+    qt.add_cost(d.id, 0.04)
+    u = U.usage(db)["u_11112222"]
+    assert u["drafts"] == 1
+    assert u["usd"] == pytest.approx(0.12)
+    qt.add_cost(d.id, 0.14)
+    assert U.usage(db)["u_11112222"]["usd"] == pytest.approx(0.18)

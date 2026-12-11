@@ -33,12 +33,16 @@ def usage(db_path: Path | str) -> dict[str, dict]:
     try:
         rows = con.execute(
             "SELECT token_id, SUM(kind IN ('reservation', 'actual')), SUM(kind IN ('own_key', 'own_actual')), "
-            "COALESCE(SUM(CASE WHEN kind IN ('reservation', 'cost', 'actual') THEN usd END), 0), MIN(day), MAX(day) "
-            "FROM spend WHERE kind NOT LIKE 'refused_%' GROUP BY token_id").fetchall()
+            "MIN(day), MAX(day) FROM spend WHERE kind NOT LIKE 'refused_%' GROUP BY token_id").fetchall()
+        spent = dict(con.execute(
+            "SELECT token_id, COALESCE(SUM(usd), 0) FROM ("
+            "SELECT token_id, MAX(usd) AS usd FROM spend WHERE kind IN ('reservation', 'cost', 'actual') "
+            "GROUP BY token_id, draft_id, CASE WHEN draft_id IS NULL THEN id END"
+            ") GROUP BY token_id").fetchall())
     finally:
         con.close()
-    return {r[0]: {"drafts": int(r[1] or 0), "own_key_drafts": int(r[2] or 0), "usd": float(r[3]), "first_day": r[4],
-                   "last_day": r[5]} for r in rows}
+    return {r[0]: {"drafts": int(r[1] or 0), "own_key_drafts": int(r[2] or 0), "usd": float(spent.get(r[0], 0.0)),
+                   "first_day": r[3], "last_day": r[4]} for r in rows}
 
 
 def stats(db_path: Path | str, now: float | None = None) -> dict:

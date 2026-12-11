@@ -117,3 +117,30 @@ def test_settings_from_env():
     n = notify.from_env({"SO_NOTIFY_SMTP_USER": "me@gmail.com", "SO_NOTIFY_SMTP_PASSWORD": "abcd efgh",
                          "SO_APPROVE_LINK_SECRET": SECRET}, BASE)
     assert n.approve_link("u_1").startswith(f"{BASE}/admin/approve?t=u_1.")
+
+
+def test_approve_page_does_not_unblock_a_blocked_user_and_handles_chunked_post(env):
+    from urllib.parse import urlencode
+
+    with client_of(env) as c:
+        cid = register(c)
+        back_from_google(c, to_google(c, cid), "g-ann")
+        token = link_token(env.sent[0])
+        (ann,) = env.state.users.all()
+        assert env.state.users.block(ann.id) is True
+        assert env.state.users.approve_pending(ann.id) is False
+        done = c.post("/admin/approve", data={"t": token})
+        assert done.status_code == 200 and "Already blocked" in done.text
+        assert env.state.users.get(ann.id).status == "blocked"
+
+        back_from_google(c, to_google(c, cid), "g-bob")
+        bob_token = link_token(env.sent[1])
+        payload = urlencode({"t": bob_token}).encode()
+
+        def chunks():
+            yield payload[:8]
+            yield payload[8:]
+
+        ok = c.post("/admin/approve", content=chunks(),
+                    headers={"Content-Type": "application/x-www-form-urlencoded"})
+        assert ok.status_code == 200 and "Approved" in ok.text

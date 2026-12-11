@@ -16,8 +16,12 @@ from __future__ import annotations
 
 import hmac
 import json
+import logging
 import re
 from collections.abc import Callable
+from urllib.parse import urlsplit
+
+log = logging.getLogger("so.front")
 
 USER_HEADER = "x-so-user"
 USER_ID = re.compile(r"(u_)?[0-9a-f]{8}")
@@ -32,6 +36,15 @@ class Upstream:
     """The home server as seen from the front. ``post(url, json=, headers=, timeout=)`` defaults to ``requests.post``."""
 
     def __init__(self, base_url: str, secret: str, post: Callable | None = None, timeout_s: float = TIMEOUT_S):
+        parts = urlsplit(base_url)
+        if parts.scheme == "https":
+            if not parts.hostname:
+                raise ValueError("upstream base_url must have a hostname")
+        elif parts.scheme == "http":
+            if parts.hostname not in ("127.0.0.1", "localhost", "::1"):
+                raise ValueError("http upstream base_url must use a loopback host")
+        else:
+            raise ValueError("upstream base_url must use https (or http on loopback)")
         if not secret or len(secret) < 32:
             raise ValueError("the proxy secret must have at least 32 characters")
         self.url, self._secret, self._post, self.timeout_s = base_url.rstrip("/") + "/mcp", secret, post, timeout_s
@@ -39,20 +52,23 @@ class Upstream:
     def call(self, user_id: str, name: str, arguments: dict) -> tuple[dict, bool] | None:
         """The home server's answer to one tool call as ``(result, is_error)``, or None when it cannot be reached
         or answers with anything but a tool result."""
-        post = self._post
-        if post is None:
-            import requests
-
-            post = requests.post
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
         headers = {"Authorization": f"Bearer {self._secret}", USER_HEADER: user_id, "Accept": ACCEPT}
         try:
-            r = post(self.url, json=body, headers=headers, timeout=self.timeout_s)
+            if self._post is None:
+                import requests
+
+                r = requests.post(self.url, json=body, headers=headers,
+                                  timeout=(min(10.0, self.timeout_s), self.timeout_s), allow_redirects=False)
+            else:
+                r = self._post(self.url, json=body, headers=headers, timeout=self.timeout_s)
             if r.status_code != 200:
+                log.warning("upstream answered %d for %s", r.status_code, name)
                 return None
             result = r.json()["result"]
             return json.loads(result["content"][0]["text"]), bool(result.get("isError"))
-        except Exception:
+        except Exception as exc:
+            log.warning("upstream call failed for %s class=%s", name, type(exc).__name__)
             return None
 
 

@@ -178,11 +178,20 @@ class Store:
         """The draft, or None when it does not exist or belongs to another token (indistinguishable)."""
         if not isinstance(draft_id, str) or not isinstance(token_id, str):
             return None
+        con = connect(self.db_path)
+        try:
+            row = self._one(con, "id = ? AND token_id = ?", (draft_id, token_id))
+        finally:
+            con.close()
+        if row is None:
+            return None
         now = self.clock()
-        with transaction(self.db_path) as con:
-            con.execute("UPDATE drafts SET status = ?, finished_at = ? WHERE id = ? AND token_id = ? AND status = ? "
-                        "AND claimed_at IS NULL AND upload_expires_at <= ?", (EXPIRED, now, draft_id, token_id, WAITING, now))
-            return self._one(con, "id = ? AND token_id = ?", (draft_id, token_id))
+        if row.status == WAITING and row.claimed_at is None and row.upload_expires_at <= now:
+            with transaction(self.db_path) as con:
+                con.execute("UPDATE drafts SET status = ?, finished_at = ? WHERE id = ? AND token_id = ? AND status = ? "
+                            "AND claimed_at IS NULL AND upload_expires_at <= ?", (EXPIRED, now, draft_id, token_id, WAITING, now))
+                return self._one(con, "id = ? AND token_id = ?", (draft_id, token_id))
+        return row
 
     def upload_open(self, upload_id: str) -> bool:
         """Whether ``claim_upload`` would succeed right now (for showing the upload form); claims nothing."""
@@ -222,6 +231,14 @@ class Store:
                             "attempts = 1 WHERE id = ? AND status = ? AND claimed_at IS NOT NULL",
                             (PROCESSING, paid_by, self.clock(), video_sha256, draft_id, WAITING)):
             raise DraftStateError("draft is not waiting with a claimed upload")
+
+    def revert_to_waiting(self, draft_id: str) -> bool:
+        """Undo ``start_processing`` when the job pool could not start the job; keeps ``claimed_at`` so
+        ``release_upload`` can re-open the link."""
+        return self._update(
+            "UPDATE drafts SET status = ?, paid_by = NULL, started_at = NULL, step = NULL, "
+            "video_sha256 = NULL, attempts = 0 WHERE id = ? AND status = ?",
+            (WAITING, draft_id, PROCESSING))
 
     def redeliver_interrupted(self, max_attempts: int = config.MAX_JOB_ATTEMPTS) -> tuple[list[Draft], list[str]]:
         """Start-up, before any job runs: every draft a dead process left in ``processing`` is either delivered

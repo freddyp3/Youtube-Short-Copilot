@@ -115,3 +115,25 @@ def test_trusted_user_rules():
     for secret, presented, user in ((None, SECRET, "u_0123abcd"), ("", "", "u_0123abcd"), (SECRET, None, "u_0123abcd"),
                                     (SECRET, SECRET, "U_0123ABCD"), (SECRET, SECRET, "u_0123abcde"), (SECRET, SECRET, None)):
         assert front.trusted_user(secret, presented, user) is None
+
+
+def test_upstream_rejects_insecure_non_loopback_urls_and_short_proxy_secret(tmp_path):
+    with pytest.raises(ValueError):
+        front.Upstream("http://home.example", SECRET)
+    with pytest.raises(ValueError):
+        front.Upstream("ftp://home.example", SECRET)
+    assert front.Upstream("http://127.0.0.1:8765", SECRET, post=lambda *a, **k: None).url == "http://127.0.0.1:8765/mcp"
+    with pytest.raises(ValueError):
+        Env(tmp_path / "short", proxy_secret="too-short")
+
+
+def test_front_upstream_enforces_max_calls_per_token(pair):
+    fr, fc, home, hc, wire = pair
+    got = sign_in(fc, "g-owner")
+    (user,) = fr.state.users.all()
+    fr.state.calls[user.id] = A.MAX_CALLS_PER_TOKEN
+    try:
+        out = fr.call(fc, "start_draft", headers=bearer(got["access_token"]))
+        assert out["status"] == "busy" and wire.sent == []
+    finally:
+        fr.state.calls.clear()

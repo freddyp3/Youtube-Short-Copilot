@@ -180,7 +180,7 @@ class JobRunner:
                 future = self._pool.submit(self._run, draft.id, draft.token_id, Path(path), own_key, paid_by, video_sha256)
             except RuntimeError:
                 del self._active[draft.id]
-                self.store.fail(draft.id, "analysis_failed", MSG_FAILED)
+                self.store.revert_to_waiting(draft.id)
                 raise JobRefused("server_busy") from None
             self._futures.add(future)
             future.add_done_callback(self._futures.discard)

@@ -399,3 +399,16 @@ def test_a_database_from_before_video_hashes_gains_the_columns(tmp_path, clock):
         old = Store(path, clock).get_draft("d1", "tok-a")
         assert (old.status, old.video_sha256, old.attempts) == (DONE, None, 0)
     assert _review(Store(path, clock), "tok-b").video_sha256 == SHA
+
+
+def test_get_draft_expires_stale_waiting_on_read_and_revert_to_waiting_works(store, clock):
+    stale = store.create_draft("tok-a")
+    clock.t += TTL
+    assert store.get_draft(stale.id, "tok-a").status == "expired"
+
+    active = store.create_draft("tok-b")
+    store.claim_upload(active.upload_id)
+    store.start_processing(active.id, "server", SHA)
+    assert store.revert_to_waiting(active.id) is True
+    assert store.release_upload(active.id) is True
+    assert store.upload_open(active.upload_id) is True

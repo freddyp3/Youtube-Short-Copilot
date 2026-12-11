@@ -68,7 +68,7 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.applications import Starlette
 from starlette.datastructures import Headers
 from starlette.requests import ClientDisconnect, Request
-from starlette.responses import RedirectResponse, Response
+from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -277,6 +277,7 @@ class AppState:
     redeliver: list = field(default_factory=list)          # drafts ``recover`` found cut off; ``deliver`` runs them again
     calls: dict[str, int] = field(default_factory=dict)
     tool_threads: anyio.CapacityLimiter | None = None      # tool calls may wait; they get their own threads
+    warm_error: str | None = None
 
 
 def _flag(env: Mapping[str, str], name: str) -> bool:
@@ -549,20 +550,21 @@ def build_mcp(state: AppState) -> Server:
             info.outcome = "invalid_input"
             return _tool_result({"status": "invalid_input", "message": problem}, True)
         token_id = info.token_id
-        if state.upstream is not None:
-            answer = await anyio.to_thread.run_sync(state.upstream.call, token_id, tool.name, arguments)
-            result, is_error = answer if answer is not None else ({"status": "offline", "message": front.MSG_OFFLINE}, False)
-            info.outcome = str(result.get("status", "-"))[:40] if isinstance(result, dict) else "-"
-            return _tool_result(result, is_error)
         if state.calls.get(token_id, 0) >= MAX_CALLS_PER_TOKEN:
             info.outcome = "busy"
             return _tool_result({"status": "busy", "message": "Too many requests at once. Wait for the earlier ones to finish."})
         state.calls[token_id] = state.calls.get(token_id, 0) + 1
-        tctx = tools.Ctx(token_id=token_id, store=state.store, quota=state.quota, config=state.cfg, starts=state.starts,
-                         refusals=state.refusals, similar=state.similar, brief=state.brief, ready=state.ready.is_set)
         try:
             if state.tool_threads is None:
                 state.tool_threads = anyio.CapacityLimiter(MAX_TOOL_THREADS)
+            if state.upstream is not None:
+                answer = await anyio.to_thread.run_sync(state.upstream.call, token_id, tool.name, arguments,
+                                                        limiter=state.tool_threads)
+                result, is_error = answer if answer is not None else ({"status": "offline", "message": front.MSG_OFFLINE}, False)
+                info.outcome = str(result.get("status", "-"))[:40] if isinstance(result, dict) else "-"
+                return _tool_result(result, is_error)
+            tctx = tools.Ctx(token_id=token_id, store=state.store, quota=state.quota, config=state.cfg, starts=state.starts,
+                             refusals=state.refusals, similar=state.similar, brief=state.brief, ready=state.ready.is_set)
             result = await anyio.to_thread.run_sync(lambda: TOOL_FUNCTIONS[tool.name](tctx, **arguments),
                                                     limiter=state.tool_threads)
         except Exception as exc:
@@ -653,18 +655,20 @@ def _choice(cfg: config.Config) -> str:
 
 def _form(cfg: config.Config, pay: str | None = None) -> str:
     """Second page: the upload form. With ``pay == "key"`` it also asks for the user's own Gemini key."""
+    containers = (f"a {cfg.ALLOWED_CONTAINERS[0]} file" if len(cfg.ALLOWED_CONTAINERS) == 1
+                  else f"an {', '.join(cfg.ALLOWED_CONTAINERS[:-1])} or {cfg.ALLOWED_CONTAINERS[-1]} file")
     reqs = [f"{cfg.MIN_DURATION_S:g}-{cfg.MAX_DURATION_S:g} seconds long", "vertical or square",
-            f"an {', '.join(cfg.ALLOWED_CONTAINERS[:-1])} or {cfg.ALLOWED_CONTAINERS[-1]} file",
-            f"{cfg.MAX_UPLOAD_BYTES / config.MIB:g} MB or smaller"]
-    key = ('<label for="gemini_key">Your Gemini API key</label>'
+            containers, f"{cfg.MAX_UPLOAD_BYTES / config.MIB:g} MB or smaller"]
+    key = ('<input type="hidden" name="pay" value="key">'
+           '<label for="gemini_key">Your Gemini API key</label>'
            f'<input id="gemini_key" name="gemini_key" type="password" maxlength="{MAX_KEY_CHARS}" autocomplete="off" required>'
            '<p class="note">Used for this one video only and never stored.</p>') if pay == "key" else ""
     return (
         '<form method="post" enctype="multipart/form-data">'
-        '<label for="video">Video file</label>'
+        + key + '<label for="video">Video file</label>'
         '<input id="video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" required>'
         '<div class="reqs"><p>Make sure it is:</p><ul>' + "".join(f"<li>{html.escape(r)}</li>" for r in reqs) + "</ul></div>"
-        + key + '<div class="actions"><button class="quiet" form="back" formnovalidate>Back</button>'
+        '<div class="actions"><button class="quiet" form="back" formnovalidate>Back</button>'
         '<button class="go" type="submit">Upload</button></div></form>')
 
 
@@ -673,14 +677,15 @@ def page(status: int, message: str | None = None, form: str | None = None, extra
     """One page of the upload flow. A message with a 2xx status is the finished state (animated check mark, no
     title); any other message is an error line above the form."""
     said = html.escape(message, quote=False) if message else ""
+    escaped_title = html.escape(title)
     if message and status < 300:
         main = f'<div class="done">{DONE_MARK}<p class="msg">{said}</p></div>'
     else:
         main = (('<form method="get" id="back"></form>' if back else "")
-                + f"<h1>{title}</h1>" + (f'<p class="msg bad">{said}</p>' if message else "")
+                + f"<h1>{escaped_title}</h1>" + (f'<p class="msg bad">{said}</p>' if message else "")
                 + (f'<p class="note">{html.escape(extra, quote=False)}</p>' if extra else "") + (form or ""))
     body = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{TITLE_UPLOAD}</title>'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{escaped_title}</title>'
             f'<style>{STYLE}</style></head><body><main class="card">{main}'
             + ('<p class="foot">Your video is deleted from the server as soon as the analysis is finished.</p>' if foot else "")
             + "</main></body></html>")
@@ -718,6 +723,7 @@ class UploadForm:
     def __init__(self, boundary: bytes):
         self._out: list[bytes] = []
         self._key = bytearray()
+        self._pay = bytearray()
         self._name, self._value, self._headers = bytearray(), bytearray(), {}
         self._part: str | None = None
         self.file_seen, self.key_too_long, self._overhead = False, False, 0
@@ -752,6 +758,8 @@ class UploadForm:
             self._part, self.file_seen = "video", True
         elif name == b"gemini_key" and not self._key:
             self._part = "key"
+        elif name == b"pay" and not self._pay:
+            self._part = "pay"
         else:
             self._part = "other"
 
@@ -765,6 +773,12 @@ class UploadForm:
                 self.key_too_long = True
             else:
                 self._key += data[start:end]
+        elif self._part == "pay" and len(self._pay) < 16:
+            self._pay += data[start:end][:16 - len(self._pay)]
+
+    @property
+    def pay(self) -> str | None:
+        return bytes(self._pay).decode("ascii", "ignore").strip() or None
 
     async def file_chunks(self, body: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
         async for chunk in body:
@@ -833,7 +847,9 @@ def upload_routes(state: AppState) -> list[Route]:
             info.outcome = "not_found"
             return plain(404, MSG_LINK_GONE)
         info.token_id = draft.token_id
-        dest, form, body = cfg.UPLOAD_DIR / draft.id, UploadForm(boundary), Body(request.receive)
+        dest = cfg.UPLOAD_DIR / draft.id
+        form = UploadForm(boundary)
+        body = Body(request.receive, cfg.MAX_UPLOAD_BYTES + MAX_FORM_OVERHEAD_BYTES, cfg)
         state.in_flight.add(draft.id)
         reserved = handed_over = False
         refusal: Refusal | None = None
@@ -851,6 +867,8 @@ def upload_routes(state: AppState) -> list[Route]:
             except (MultipartParseError, FileExistsError):
                 raise Refusal("bad_form", MSG_BAD_FORM, 400) from None
             own_key = form.take_key()
+            if form.pay in PAY_MODES:
+                pay = form.pay
             if pay == "key" and not own_key:
                 raise Refusal("no_key", MSG_NO_KEY, 400)
             if not form.file_seen or size == 0:
@@ -882,6 +900,8 @@ def upload_routes(state: AppState) -> list[Route]:
             refusal = Refusal(f"error:{type(exc).__name__}", MSG_SERVER_ERROR, 500)
         finally:
             own_key = None
+            with contextlib.suppress(Refusal):
+                form.take_key()
             if not handed_over:
                 with anyio.CancelScope(shield=True):
                     _unlink(dest)
@@ -892,6 +912,8 @@ def upload_routes(state: AppState) -> list[Route]:
         info.outcome = refusal.outcome
         state.refusals.put(draft.id, refusal.message)
         if await thread(store.upload_open, upload_id):
+            if form.pay in PAY_MODES:
+                pay = form.pay
             if refusal.outcome in ("bad_key", "limit:user_daily", "limit:day_cap", "limit:month_cap"):
                 pay = "key"
             return page(refusal.status, refusal.message, _form(cfg, pay), MSG_TRY_AGAIN, back=True)
@@ -908,6 +930,20 @@ MSG_BLOCKED = "This account cannot use YouTube Short Copilot."
 MSG_WAITING = ("Your request is in. You can use YouTube Short Copilot once it has been approved; then go back "
                "to the chat and connect again.")
 MAX_CONSENT_BODY = 4096
+
+
+async def _read_bounded_body(request: Request, max_bytes: int) -> bytes | None:
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        declared = declared.strip()
+        if not declared.isdigit() or int(declared) > max_bytes:
+            return None
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > max_bytes:
+            return None
+    return bytes(buf)
 
 
 def sign_in_page(status: int, title: str, inner: str, form_origin: str | None = None) -> Response:
@@ -986,9 +1022,11 @@ def sign_in_routes(state: AppState) -> list[Route]:
     async def consent(request: Request) -> Response:
         info: RequestInfo = request.scope["so"]
         info.route = oauth.CONSENT_PATH
-        declared = request.headers.get("content-length", "")
-        body = await request.body() if declared.isdigit() and int(declared) <= MAX_CONSENT_BODY else b""
-        fields = parse_qs(body.decode("utf-8", "replace")) if len(body) <= MAX_CONSENT_BODY else {}
+        body = await _read_bounded_body(request, MAX_CONSENT_BODY)
+        if body is None:
+            info.outcome = "bad_ticket"
+            return sign_in_page(400, "Sign-in expired", _note(MSG_SIGN_IN_GONE))
+        fields = parse_qs(body.decode("utf-8", "replace"))
         taken = await thread(provider.take_consent, (fields.get("ticket") or [""])[0][:200])
         if taken is None:
             info.outcome = "bad_ticket"
@@ -1038,18 +1076,24 @@ def approve_routes(state: AppState) -> list[Route]:
     async def approve(request: Request) -> Response:
         info: RequestInfo = request.scope["so"]
         info.route = notify.APPROVE_PATH
-        declared = request.headers.get("content-length", "")
-        body = await request.body() if declared.isdigit() and int(declared) <= MAX_CONSENT_BODY else b""
-        fields = parse_qs(body.decode("utf-8", "replace")) if len(body) <= MAX_CONSENT_BODY else {}
+        body = await _read_bounded_body(request, MAX_CONSENT_BODY)
+        if body is None:
+            info.outcome = "bad_link"
+            return sign_in_page(404, "Link not valid", _note(MSG_APPROVE_GONE))
+        fields = parse_qs(body.decode("utf-8", "replace"))
         user = await thread(who, (fields.get("t") or [""])[0])
         if user is None:
             info.outcome = "bad_link"
             return sign_in_page(404, "Link not valid", _note(MSG_APPROVE_GONE))
         info.token_id = user.id
-        if user.status != "pending":
+        approved = await thread(users.approve_pending, user.id)
+        if not approved:
+            user = await thread(users.get, user.id)
+            if user is None:
+                info.outcome = "bad_link"
+                return sign_in_page(404, "Link not valid", _note(MSG_APPROVE_GONE))
             info.outcome = "not_pending:" + user.status
             return sign_in_page(200, f"Already {user.status}", describe(user))
-        await thread(users.approve, user.id)
         info.outcome = "approved"
         return sign_in_page(200, "Approved", describe(user) + _note("They can connect now."))
 
@@ -1123,8 +1167,9 @@ def icon_routes() -> list[Route]:
 class Body:
     """The request body as chunks, remembering whether it has ended (reading past the end would wait for ever)."""
 
-    def __init__(self, receive: Receive):
+    def __init__(self, receive: Receive, max_bytes: int | None = None, cfg: config.Config = config.CONFIG):
         self.receive, self.ended = receive, False
+        self.max_bytes, self.cfg, self.received = max_bytes, cfg, 0
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         while not self.ended:
@@ -1133,12 +1178,17 @@ class Body:
                 self.ended = True
                 raise ClientDisconnect()
             self.ended = not message.get("more_body", False)
-            if message.get("body"):
-                yield message["body"]
+            chunk = message.get("body")
+            if chunk:
+                self.received += len(chunk)
+                if self.max_bytes is not None and self.received > self.max_bytes:
+                    raise media.Rejected("too_large", cfg=self.cfg)
+                yield chunk
 
     async def drain(self, max_bytes: int) -> None:
         """Read and drop the rest of a refused body (bounded), so the browser gets the answer instead of a reset."""
         seen = 0
+        self.max_bytes = None
         with contextlib.suppress(ClientDisconnect):
             async for chunk in self:
                 seen += len(chunk)
@@ -1163,6 +1213,8 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
     and serves the approve page of those emails. ``proxy_secret`` makes it the home server behind such a front.
     Start-up recovery, the first purge and the warm-up run when the app's lifespan starts."""
     check_public_url(cfg.PUBLIC_BASE_URL, allow_insecure_local)
+    if proxy_secret is not None and len(proxy_secret) < 32:
+        raise ValueError("proxy_secret must have at least 32 characters")
     ready = threading.Event()
     cfg.UPLOAD_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     store = Store(cfg.DB_PATH, clock, upload_ttl_s=cfg.UPLOAD_TTL_S, result_ttl_s=cfg.RESULT_TTL_S)
@@ -1192,6 +1244,7 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
             if warm is not None:
                 warm()
         except Exception as exc:
+            state.warm_error = type(exc).__name__
             log.error("%s library warm-up failed class=%s", _stamp(), type(exc).__name__)
         finally:
             ready.set()
@@ -1222,7 +1275,21 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
     def seen_page(request: Request, route: str) -> None:
         request.scope["so"].route, request.scope["so"].outcome = route, "page"
 
-    routes = [Route("/mcp", endpoint=McpAuth(state, manager.handle_request)), *upload_routes(state), *icon_routes(),
+    async def health(request: Request) -> Response:
+        info: RequestInfo = request.scope["so"]
+        info.route, info.outcome = "/health", "ok"
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+
+    async def ready_probe(request: Request) -> Response:
+        info: RequestInfo = request.scope["so"]
+        is_ready = state.ready.is_set() and state.warm_error is None
+        info.route = "/ready"
+        info.outcome = "ready" if is_ready else ("warm_failed" if state.warm_error else "not_ready")
+        return JSONResponse({"ready": is_ready}, status_code=200 if is_ready else 503,
+                            headers={"Cache-Control": "no-store"})
+
+    routes = [Route("/health", health, methods=["GET"]), Route("/ready", ready_probe, methods=["GET"]),
+              Route("/mcp", endpoint=McpAuth(state, manager.handle_request)), *upload_routes(state), *icon_routes(),
               *pages.routes(cfg.PUBLIC_BASE_URL, cfg, STYLE, SECURITY_HEADERS, contact_email, seen_page)]
     if state.oauth is not None:
         routes += oauth_routes(state)
@@ -1338,6 +1405,8 @@ def main(argv: list[str] | None = None) -> int:
             upstream = front.Upstream(env["SO_FRONT_UPSTREAM"].strip(), proxy_secret or "")
             proxy_secret = None
         else:
+            if proxy_secret is not None and len(proxy_secret) < 32:
+                raise StartupError("SO_PROXY_SECRET must have at least 32 characters")
             if not opts.fake_analysis and not env.get("GEMINI_API_KEY_PAID", "").strip():
                 raise StartupError("GEMINI_API_KEY_PAID is not set (environment or .env)")
             check_binaries()

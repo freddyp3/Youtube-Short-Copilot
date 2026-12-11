@@ -19,12 +19,14 @@ carry, in the place of the token id of an invite token.
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from mcp.server.auth.provider import (AccessToken, AuthorizationCode, AuthorizationParams, RefreshToken,
                                       RegistrationError, TokenError)
@@ -165,6 +167,7 @@ class Users:
         self.db_path, self.clock = Path(db_path), clock
         self.auto_approve = {e.strip().lower() for e in auto_approve if e.strip()}
         self._seen: dict[str, float] = {}
+        self._seen_lock = threading.Lock()
         init_schema(self.db_path, SCHEMA)
 
     def sign_in(self, who: Identity) -> tuple[User, bool]:
@@ -213,6 +216,14 @@ class Users:
         """Let the user in (also lifts a block). False for an unknown id."""
         return self._set(user_id, "blocked_at = NULL, approved_at = COALESCE(approved_at, ?)")
 
+    def approve_pending(self, user_id: str) -> bool:
+        """Approve a pending user atomically. False if unknown, already approved, or blocked."""
+        with transaction(self.db_path) as con:
+            return con.execute(
+                "UPDATE users SET approved_at = ? WHERE id = ? AND approved_at IS NULL AND blocked_at IS NULL",
+                (self.clock(), user_id),
+            ).rowcount == 1
+
     def block(self, user_id: str) -> bool:
         """Shut the user out and delete their tokens. False for an unknown id."""
         done = self._set(user_id, "blocked_at = ?")
@@ -224,13 +235,39 @@ class Users:
     def seen(self, user_id: str) -> None:
         """Note that the user made a request (written at most once a minute per user)."""
         now = self.clock()
-        if now - self._seen.get(user_id, 0.0) < SEEN_EVERY_S:
-            return
-        if len(self._seen) > 10_000:
-            self._seen.clear()
-        self._seen[user_id] = now
+        with self._seen_lock:
+            if now - self._seen.get(user_id, 0.0) < SEEN_EVERY_S:
+                return
+            if len(self._seen) > 10_000:
+                self._seen.clear()
+            self._seen[user_id] = now
         with transaction(self.db_path) as con:
             con.execute("UPDATE users SET last_seen_at = ? WHERE id = ?", (now, user_id))
+
+
+_FORBIDDEN_REDIRECT_SCHEMES = frozenset({"javascript", "data", "vbscript", "blob", "file", "about"})
+_REDIRECT_SCHEME = re.compile(r"[a-z][a-z0-9+.-]*")
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def _validate_redirect_uri(uri: str) -> None:
+    u = urlsplit(str(uri))
+    scheme = u.scheme.lower()
+    if not scheme or scheme in _FORBIDDEN_REDIRECT_SCHEMES:
+        raise RegistrationError(error="invalid_redirect_uri", error_description="unsupported redirect_uri scheme")
+    if u.username is not None or u.password is not None or u.fragment != "":
+        raise RegistrationError(error="invalid_redirect_uri",
+                                error_description="redirect_uri must not contain userinfo or fragment")
+    if scheme == "http":
+        if u.hostname not in _LOOPBACK_HOSTS:
+            raise RegistrationError(error="invalid_redirect_uri",
+                                    error_description="http redirect_uri must use a loopback host")
+    elif scheme == "https":
+        if not u.hostname:
+            raise RegistrationError(error="invalid_redirect_uri",
+                                    error_description="https redirect_uri must have a host")
+    elif not _REDIRECT_SCHEME.fullmatch(scheme):
+        raise RegistrationError(error="invalid_redirect_uri", error_description="invalid redirect_uri scheme")
 
 
 class Provider:
@@ -257,6 +294,8 @@ class Provider:
         return OAuthClientInformationFull.model_validate_json(row[0]) if row else None
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        for uri in client_info.redirect_uris or ():
+            _validate_redirect_uri(str(uri))
         with transaction(self.db_path) as con:
             if con.execute("SELECT COUNT(*) FROM oauth_clients").fetchone()[0] >= MAX_CLIENTS:
                 con.execute("DELETE FROM oauth_clients WHERE client_id NOT IN (SELECT client_id FROM oauth_tokens) "
@@ -274,7 +313,7 @@ class Provider:
             con.execute("DELETE FROM oauth_pending WHERE expires_at <= ?", (now,))
             if con.execute("SELECT COUNT(*) FROM oauth_pending").fetchone()[0] >= MAX_PENDING:
                 con.execute("DELETE FROM oauth_pending WHERE state_sha IN (SELECT state_sha FROM oauth_pending "
-                            "ORDER BY expires_at LIMIT ?)", (MAX_PENDING // 10,))
+                            "WHERE ticket_sha IS NULL ORDER BY expires_at LIMIT ?)", (MAX_PENDING // 10,))
             con.execute("INSERT INTO oauth_pending (state_sha, client_id, params_json, expires_at) VALUES (?, ?, ?, ?)",
                         (sha(state), client.client_id, params.model_dump_json(), now + PENDING_TTL_S))
         return self.google.url(state)

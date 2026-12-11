@@ -448,3 +448,18 @@ def test_an_analysis_without_a_checkpoint_parameter_still_runs_and_resumes(env):
     runner = env.runner(ok(seen=seen))
     assert runner.resume(draft.id, "tok-a", path) == "resumed" and runner.wait_idle(10)
     assert len(seen) == 1 and env.store.get_draft(draft.id, "tok-a").status == "done"
+
+
+def test_submit_reverts_draft_to_waiting_when_pool_rejects_submit(env, monkeypatch):
+    runner = env.runner(ok())
+    draft, path = env.claimed()
+
+    def broken_submit(*a, **kw):
+        raise RuntimeError("cannot schedule new futures after shutdown")
+
+    monkeypatch.setattr(runner._pool, "submit", broken_submit)
+    with pytest.raises(jobs.JobRefused):
+        runner.submit(draft, path)
+    assert env.store.get_draft(draft.id, "tok-a").status == "waiting_for_upload"
+    assert env.store.release_upload(draft.id) is True
+    assert env.store.upload_open(draft.upload_id) is True
