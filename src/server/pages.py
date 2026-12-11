@@ -1,4 +1,4 @@
-"""Public information pages: ``/docs`` (what the connector does and how to use it) and ``/privacy`` (privacy policy).
+"""Public landing page (``/``) and information pages (``/docs``, ``/privacy``).
 
 Every statement on these pages describes what the code does; change the page when the behaviour changes. The
 contact address comes from ``SO_CONTACT_EMAIL`` (environment or .env) so it is never written into the repository;
@@ -17,11 +17,19 @@ from starlette.routing import Route
 UPDATED = "2026-12-04"
 SOURCE_URL = "https://github.com/freddyp3/Youtube-Short-Copilot"
 
-EXTRA_STYLE = (".doc{max-width:42rem}.doc h2{font-size:1.05rem;margin:1.6rem 0 .4rem}.doc p,.doc li{line-height:1.55;"
-               "color:var(--ink)}.doc ul{padding-left:1.2rem;margin:.3rem 0}.doc li{margin:.25rem 0}.doc code{background:"
-               "var(--accent-bg);padding:.05rem .3rem;border-radius:4px}.doc a{color:var(--accent-text)}.doc .meta{color:"
-               "var(--soft);font-size:.9rem}.links{margin-top:1rem;font-size:.95rem}.links a{color:var(--accent-text);"
-               "margin-right:1rem}")
+BRAND_26 = (
+    '<svg width="26" height="26" viewBox="0 0 100 100" aria-hidden="true">'
+    '<rect width="100" height="100" rx="20" fill="#f97316"/>'
+    '<path d="M39 30V70L74 50z" fill="#fff"/></svg>'
+)
+
+ICON_LINKS = (
+    '<link rel="icon" href="/favicon.ico" sizes="any">'
+    '<link rel="icon" href="/icon.svg" type="image/svg+xml">'
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+)
+
+EXTRA_STYLE = ""
 
 
 def _contact(email: str | None) -> str:
@@ -40,137 +48,174 @@ def _format_containers(containers: tuple[str, ...] | list[str]) -> str:
     return f"{', '.join(items[:-1])} or {items[-1]}"
 
 
+def editorial_page(title: str, active: str, main_html: str, style: str, *, home_mode: bool = False) -> str:
+    """Shared light-only open-canvas wrapper for ``/``, ``/docs``, and ``/privacy``."""
+    def nav_link(href: str, label: str, key: str) -> str:
+        cls = ' class="active"' if active == key else ""
+        return f'<a href="{href}"{cls}>{label}</a>'
+
+    cls = "ed-main home-main" if home_mode else "ed-main"
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
+        f'{ICON_LINKS}<style>{style}{EXTRA_STYLE}</style></head><body>'
+        '<div class="ed-shell">'
+        '<header class="ed-nav">'
+        f'<a class="brand-link" href="/">{BRAND_26}<span>YouTube Short Copilot</span></a>'
+        '<nav class="nav-links" aria-label="Primary">'
+        f'{nav_link("/docs", "How it works", "docs")}'
+        f'{nav_link("/privacy", "Privacy", "privacy")}'
+        f'<a href="{SOURCE_URL}">GitHub</a>'
+        '</nav></header>'
+        f'<main class="{cls}">{main_html}</main>'
+        '</div></body></html>'
+    )
+
+
+def home_body(base_url: str, cfg) -> str:
+    """Minimal open-canvas landing page served at ``/`` (including on ``shortscopilot.me``)."""
+    mcp = html.escape(base_url.rstrip("/") + "/mcp") if base_url else "/mcp"
+    return (
+        '<div class="home-split">'
+        '<div>'
+        '<h1 class="home-title">Check your Short before you post</h1>'
+        '<p class="lede">Retention curve, drop-off timestamps, and viewer comments in Claude.</p>'
+        f'<div class="mcp-strip mono">{mcp}</div>'
+        '<p class="ed-note">Claude &rarr; Settings &rarr; Connectors &middot; <a href="/docs">Setup guide</a></p>'
+        '</div>'
+        '<section aria-label="Sample output">'
+        '<svg viewBox="0 0 360 112" width="100%" height="112" role="img" aria-label="Predicted curve vs channel baseline">'
+        '<line x1="26" y1="14" x2="352" y2="14" stroke="rgba(26,34,56,.08)" stroke-dasharray="3 4"/>'
+        '<line x1="26" y1="48" x2="352" y2="48" stroke="rgba(26,34,56,.08)" stroke-dasharray="3 4"/>'
+        '<line x1="26" y1="82" x2="352" y2="82" stroke="rgba(26,34,56,.08)" stroke-dasharray="3 4"/>'
+        '<text x="0" y="17" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">100</text>'
+        '<text x="6" y="51" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">50</text>'
+        '<text x="12" y="85" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">0</text>'
+        '<path d="M30 14 C92 20, 162 36, 232 50 C282 58, 318 64, 348 68" fill="none" stroke="rgba(26,34,56,.26)" stroke-width="1.8" stroke-dasharray="5 5"/>'
+        '<path d="M30 12 C92 15, 158 32, 212 56 C252 74, 298 81, 348 85" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round"/>'
+        '<circle cx="212" cy="56" r="4.5" fill="#f7f8fb" stroke="#f97316" stroke-width="2.4"/>'
+        '<text x="30" y="102" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">0:00</text>'
+        '<text x="200" y="102" fill="#c2410c" font-size="10" font-weight="600" font-family="ui-monospace,Menlo,monospace">0:14</text>'
+        '<text x="326" y="102" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">0:24</text>'
+        '</svg>'
+        '<div class="rep-rows">'
+        '<div class="rep-row"><span>Opening</span><b class="good">Above typical</b></div>'
+        '<div class="rep-row"><span>Middle</span><b>Typical</b></div>'
+        '<div class="rep-row"><span>Ending</span><b class="bad">Below typical</b></div>'
+        '</div></section></div>'
+        '<section class="steps-strip" aria-label="Workflow">'
+        '<div class="step-item"><span class="step-k mono">01 Connect</span>'
+        '<p>Add the connector URL in Claude and sign in with Google.</p></div>'
+        '<div class="step-item"><span class="step-k mono">02 Upload</span>'
+        f'<p>Send an {cfg.MIN_DURATION_S:g}&ndash;{cfg.MAX_DURATION_S:g}s draft through a one-time link. Deleted right after.</p></div>'
+        '<div class="step-item"><span class="step-k mono">03 Publish plan</span>'
+        '<p>Get a retention graph, drop-off timestamps, edits, and viewer themes.</p></div>'
+        '</section>'
+        '<div class="bench-strip">'
+        '<span>Held-out eval:</span>'
+        '<b class="num">0.66 drop moments</b>'
+        '<b class="num">0.63 middle</b>'
+        '<b class="num">0.60 ending</b>'
+        '<b class="num">0.56 opening</b>'
+        f'<a href="{SOURCE_URL}/blob/main/RESULTS.md">RESULTS.md</a>'
+        '</div>'
+    )
+
+
+def home_response(base_url: str, cfg, style: str, security_headers: dict) -> Response:
+    """HTTP response for ``GET /`` with icon links and hardened CSP."""
+    body = editorial_page("YouTube Short Copilot", "home", home_body(base_url, cfg), style, home_mode=True)
+    return _html_response(body, security_headers)
+
+
+def _html_response(body: str, security_headers: dict) -> Response:
+    headers = {**security_headers, "Cache-Control": "public, max-age=3600"}
+    headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
+        "default-src 'none'", "default-src 'none'; img-src 'self'")
+    return Response(body, media_type="text/html; charset=utf-8", headers=headers)
+
+
 def docs_body(base_url: str, cfg) -> str:
     mcp = html.escape(base_url.rstrip("/") + "/mcp")
     containers = _format_containers(cfg.ALLOWED_CONTAINERS)
-    return f"""
-<h1>YouTube Short Copilot</h1>
-<p class="meta">A connector for Claude that checks a draft Brawl Stars YouTube Short before you post it.</p>
-
-<h2>What it does</h2>
-<p>You upload a draft Short. The connector compares it with a library of past Brawl Stars Shorts whose real
-retention is known, and Claude then writes a publish plan from the results:</p>
-<ul>
-<li>how well the opening, middle and ending are expected to hold viewers, compared with past Shorts of the same length;</li>
-<li>the moments where viewers are most likely to drop off, with reasons;</li>
-<li>the expected rewatch level;</li>
-<li>similar past Shorts and what their viewers actually commented;</li>
-<li>a short brief on the likely audience reaction (Claude's own reading, labelled as simulated).</li>
-</ul>
-<p>The predictions were checked on Shorts the models never saw during development. They are useful signals, not
-guarantees: see the <a href="{SOURCE_URL}/blob/main/RESULTS.md">evaluation results</a> for the numbers.</p>
-
-<h2>How to connect</h2>
-<ul>
-<li>In Claude, open Settings &rarr; Connectors &rarr; Add custom connector and enter <code>{mcp}</code>.</li>
-<li>Sign in with your Google account. Your first sign-in is a request for access: the owner approves each person.</li>
-<li>Once you are approved, connect again from Claude, allow access, and ask Claude to check a draft.</li>
-</ul>
-
-<h2>Using it</h2>
-<ul>
-<li>Claude gives you a one-time upload link. Upload the video there ({containers}; {cfg.MIN_DURATION_S:g} to
-{cfg.MAX_DURATION_S:g} seconds; vertical or square; up to {cfg.MAX_UPLOAD_BYTES // (1024 * 1024)} MB). The link works
-once and for {cfg.UPLOAD_TTL_S // 60} minutes.</li>
-<li>Tell Claude when the upload is done. The analysis usually takes one to two minutes.</li>
-<li>You get {cfg.DRAFTS_PER_DAY} free drafts a day. You can check more with your own Gemini API key, which is used
-for that one video only and never stored.</li>
-<li>Reviews run on the owner's machine. If it is off, Claude will say the service is offline; try again later.</li>
-</ul>
-
-<h2>Tools</h2>
-<ul>
-<li><code>start_draft</code>: starts a draft check and returns the upload link.</li>
-<li><code>get_draft_status</code>: where a draft is (waiting for upload, processing, done or failed).</li>
-<li><code>get_retention</code>: the retention prediction, drop moments and rewatch level.</li>
-<li><code>get_similar_shorts</code>: similar past Shorts and their real viewer comments.</li>
-<li><code>get_audience_brief</code>: the material Claude uses for the audience reaction.</li>
-</ul>
-<p>The tools only read your draft and return results. They do not post anything, change anything on YouTube or
-access your YouTube account.</p>
-"""
+    return (
+        '<article class="ed-article">'
+        '<h1>How YouTube Short Copilot works</h1>'
+        '<p class="lede">Checks a draft Brawl Stars YouTube Short in Claude before you post.</p>'
+        '<h2>What it returns</h2>'
+        '<ul>'
+        '<li>Retention graph and opening, middle, and ending verdicts vs. Shorts of the same length.</li>'
+        '<li>Likely drop-off timestamps with reasons, plus expected rewatch level.</li>'
+        '<li>Closest past Shorts, their real comments, and a simulated audience brief.</li>'
+        '</ul>'
+        f'<p>Evaluated on unseen Shorts: <a href="{SOURCE_URL}/blob/main/RESULTS.md">evaluation results</a>.</p>'
+        '<h2>Connect</h2>'
+        '<ul>'
+        f'<li>In Claude, open Settings &rarr; Connectors &rarr; Add custom connector and enter <code>{mcp}</code>.</li>'
+        '<li>Sign in with Google on first use (owner-approved), then ask Claude to check a draft.</li>'
+        '</ul>'
+        '<h2>Limits</h2>'
+        '<ul>'
+        f'<li>Upload the video there ({containers}; {cfg.MIN_DURATION_S:g} to {cfg.MAX_DURATION_S:g} seconds; vertical or square; '
+        f'up to {cfg.MAX_UPLOAD_BYTES // (1024 * 1024)} MB). Links work once and expire in {cfg.UPLOAD_TTL_S // 60} minutes.</li>'
+        f'<li>{cfg.DRAFTS_PER_DAY} free drafts a day, or unlimited with your own Gemini key (never stored).</li>'
+        '<li>Runs on the owner&rsquo;s machine; shows offline when it is off.</li>'
+        '</ul>'
+        '<h2>Tools</h2>'
+        '<table class="ed-table"><thead><tr><th>Tool</th><th>Returns</th></tr></thead><tbody>'
+        '<tr><td><code>start_draft</code></td><td>Draft id and one-time upload link</td></tr>'
+        '<tr><td><code>get_draft_status</code></td><td>Waiting, processing, done, or failed</td></tr>'
+        '<tr><td><code>get_retention</code></td><td>Retention curve image, segment verdicts, drop moments, rewatch level</td></tr>'
+        '<tr><td><code>get_similar_shorts</code></td><td>Closest past Shorts and top comments</td></tr>'
+        '<tr><td><code>get_audience_brief</code></td><td>Draft summary and comment themes</td></tr>'
+        '</tbody></table>'
+        '</article>'
+    )
 
 
 def privacy_body(contact: str | None, cfg) -> str:
     result_days = cfg.RESULT_TTL_S // 86400
-    return f"""
-<h1>Privacy policy</h1>
-<p class="meta">YouTube Short Copilot &middot; last updated {UPDATED}</p>
-<p>YouTube Short Copilot is a personal, non-commercial project. This page says what it collects, why, and for how long.</p>
-
-<h2>Your account</h2>
-<ul>
-<li>When you sign in with Google, the service stores your Google account id, email address and name, when you signed
-up, whether you are approved, and when you last used it. It uses them to let you in and to tell the owner who asked
-for access. The owner gets an email with your name and email address when you sign up.</li>
-<li>It asks Google only for your basic profile and email address. It gets no access to your YouTube channel, Gmail,
-Drive or anything else.</li>
-<li>The access tokens Claude uses are stored only as one-way hashes.</li>
-</ul>
-
-<h2>Your videos</h2>
-<ul>
-<li>A video you upload is used only to analyse it. It is sent to Google's Gemini API for that analysis and is deleted
-from the service when the analysis ends, whether it succeeds or not. Files uploaded to Gemini are deleted as well.</li>
-<li>The analysis results (the predictions and the written reasons) are kept for {result_days} days so Claude can read
-them, then deleted.</li>
-<li>The service does not use your videos or results to train any model, sell them or share them with anyone
-else.</li>
-<li>Free drafts use the service's paid Gemini API account, whose data Google does not use to improve its models.
-If you use your own Gemini API key, it is used for that one video and never stored or logged, and Google's terms for
-your key apply to that video (on Gemini's free tier Google may use the content to improve its products).</li>
-</ul>
-
-<h2>Usage records and logs</h2>
-<ul>
-<li>For each draft the service records your user id, the time and what the analysis cost, to enforce the daily
-limits and the spending cap.</li>
-<li>The server log has one line per request: time, user id, which tool or page, the outcome and the cost. It does
-not record your video, your upload link, request contents or tokens. Your IP address is used briefly in memory to
-slow down repeated failed sign-ins and is not stored.</li>
-</ul>
-
-<h2>Other services involved</h2>
-<ul>
-<li>Google: sign-in, and the Gemini API that analyses the video.</li>
-<li>Cloudflare: carries the connection to the service.</li>
-<li>Anthropic (Claude): you use the connector from Claude, so the results you ask about appear in your Claude
-conversation under Anthropic's own privacy policy.</li>
-</ul>
-
-<h2>Your choices</h2>
-<p>You can stop using the service at any time by removing the connector in Claude. To have your account and records
-deleted, {_contact(contact)}.</p>
-
-<h2>Changes</h2>
-<p>If this policy changes, the date at the top changes with it.</p>
-"""
+    return (
+        '<article class="ed-article">'
+        '<h1>Privacy policy</h1>'
+        f'<p class="lede">YouTube Short Copilot &middot; Updated {UPDATED}</p>'
+        '<h2>Account</h2>'
+        '<ul>'
+        '<li>Google sign-in stores your id, email, name, approval status, and timestamps; new signups email the owner.</li>'
+        '<li>Requests basic profile and email only &mdash; no access to YouTube, Gmail, or Drive.</li>'
+        '<li>Claude access tokens are stored as one-way hashes.</li>'
+        '</ul>'
+        '<h2>Videos</h2>'
+        '<ul>'
+        '<li>Uploaded videos are sent to the Gemini API to analyse and deleted from both the server and Gemini when done.</li>'
+        f'<li>Results are kept for {result_days} days, then deleted.</li>'
+        '<li>Free drafts use the paid Gemini API (not used for training); own-key runs are never stored or logged.</li>'
+        '</ul>'
+        '<h2>Logs &amp; services</h2>'
+        '<ul>'
+        '<li>Logs keep time, user id, route/tool, outcome, and cost &mdash; never videos, links, or keys.</li>'
+        '<li>Services involved: Google (sign-in, Gemini), Cloudflare (tunnel), Anthropic (Claude).</li>'
+        '</ul>'
+        '<h2>Delete your data</h2>'
+        f'<p>Remove the connector in Claude anytime, or {_contact(contact)}.</p>'
+        '</article>'
+    )
 
 
 def routes(base_url: str, cfg, style: str, security_headers: dict, contact: str | None,
            on_request: Callable[[Request, str], None] | None = None) -> list[Route]:
     """GET ``/docs`` and ``/privacy``. ``on_request(request, route)`` lets the app log them."""
-    def render(title: str, inner: str) -> Response:
-        links = '<p class="links"><a href="/">Home</a><a href="/docs">How it works</a><a href="/privacy">Privacy</a></p>'
-        body = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-                f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
-                '<link rel="icon" href="/favicon.ico" sizes="any">'
-                f'<style>{style}{EXTRA_STYLE}</style></head><body><main class="card doc">{inner}{links}</main></body></html>')
-        headers = {**security_headers, "Cache-Control": "public, max-age=3600"}
-        headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
-            "default-src 'none'", "default-src 'none'; img-src 'self'")
-        return Response(body, media_type="text/html; charset=utf-8", headers=headers)
-
-    docs_html, privacy_html = docs_body(base_url, cfg), privacy_body(contact, cfg)
+    docs_html = editorial_page("How YouTube Short Copilot works", "docs", docs_body(base_url, cfg), style)
+    privacy_html = editorial_page("Privacy policy - YouTube Short Copilot", "privacy", privacy_body(contact, cfg), style)
 
     async def docs(request: Request) -> Response:
         if on_request:
             on_request(request, "/docs")
-        return render("How YouTube Short Copilot works", docs_html)
+        return _html_response(docs_html, security_headers)
 
     async def privacy(request: Request) -> Response:
         if on_request:
             on_request(request, "/privacy")
-        return render("Privacy policy - YouTube Short Copilot", privacy_html)
+        return _html_response(privacy_html, security_headers)
 
     return [Route("/docs", docs, methods=["GET"]), Route("/privacy", privacy, methods=["GET"])]

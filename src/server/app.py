@@ -588,107 +588,299 @@ def build_mcp(state: AppState) -> Server:
 # ------------------------------------------------------------------------------------------------------ upload page
 
 STYLE = (
-    ":root{color-scheme:light;--bg:#f7f8fb;--card:#fff;--border:#e4e7ee;--line:#dde1ea;--ink:#1a2238;--soft:#5b6478;"
-    "--muted:#a3abbd;--dim:#fbfbfd;--accent:#f97316;--accent-soft:#fdba74;--accent-bg:#fff7ed;--accent-text:#c2410c;"
-    "--accent-ink:#9a3412;--tile:#fde3c8}*{box-sizing:border-box}"
-    "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem;"
-    "font-family:-apple-system,'SF Pro Display','Helvetica Neue',Inter,system-ui,sans-serif;line-height:1.5;"
-    "color:var(--ink);background:var(--bg)}"
-    ".card{width:100%;max-width:29rem;background:var(--card);border:1px solid var(--border);border-radius:14px;"
-    "padding:1.75rem;box-shadow:0 1px 2px rgba(26,34,56,.05)}"
-    "h1{margin:0 0 .3rem;font-size:1.35rem;line-height:1.2;font-weight:650;letter-spacing:-.015em}"
-    "label{display:block;margin-top:1.3rem;font-weight:600;font-size:.95rem;letter-spacing:-.01em}"
-    "input{display:block;width:100%;margin-top:.5rem;padding:.7rem .8rem;border-radius:10px;"
-    "border:1.2px solid var(--border);background:var(--card);color:inherit;font:inherit;font-size:.95rem;"
-    "transition:border-color .3s,box-shadow .3s}input::placeholder{color:var(--muted)}"
-    "input:hover{border-color:var(--line)}"
-    "input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 4px rgba(249,115,22,.14)}"
-    "input[type=file]{padding:1.2rem .85rem;border:1.5px dashed var(--line);background:var(--dim);cursor:pointer}"
-    "input[type=file]:hover{border-color:var(--accent-soft);background:var(--accent-bg)}"
-    "input::file-selector-button{margin-right:.85rem;padding:.45rem .85rem;border:1px solid var(--border);"
-    "border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:.9rem;font-weight:600;cursor:pointer}"
-    ".reqs{margin:.9rem 0 0;color:var(--soft);font-size:.9rem}.reqs p{margin:0;font-weight:600;color:var(--ink)}"
-    ".reqs ul{margin:.35rem 0 0;padding-left:1.2rem}.reqs li{margin:.15rem 0}.reqs li::marker{color:var(--accent)}"
-    ".note{margin:.55rem 0 0;color:var(--soft);font-size:.84rem}"
-    "button{font:inherit;cursor:pointer}"
-    ".opts{margin-top:1rem;border:1px solid var(--border);border-radius:10px;overflow:hidden}"
-    ".opt{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;width:100%;padding:.95rem 1rem;"
-    "text-align:left;color:var(--ink);background:var(--card);border:0;font-size:1rem;font-weight:600;"
-    "letter-spacing:-.01em;transition:background-color .15s}.opt+.opt{border-top:1px solid var(--border)}"
-    ".opt:hover{background:var(--accent-bg)}.opt:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}"
-    ".opt span{color:var(--soft);font-size:.88rem;font-weight:400;letter-spacing:0}"
-    ".go{width:100%;margin-top:1.6rem;padding:.8rem 1.2rem;font-size:1rem;font-weight:600;border:0;"
-    "border-radius:10px;color:#fff;background:var(--accent);transition:background-color .15s}"
-    ".go:hover{background:#ea580c}.go:focus-visible{outline:2px solid var(--accent-soft);outline-offset:2px}"
-    ".msg{margin:.6rem 0 0;font-weight:600;font-size:.95rem}.msg.bad{color:#e11d48}"
-    ".done{text-align:center;padding:1.2rem 0 .4rem}.done svg{display:block;margin:0 auto 1.1rem}"
-    ".done .msg{margin:0;font-size:1.05rem;letter-spacing:-.01em;animation:rise .5s cubic-bezier(.2,.8,.2,1) 1.75s backwards}"
-    ".done circle,.done path{transform-box:fill-box;transform-origin:center}"
-    ".ring{fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;stroke-dasharray:188.5;"
-    "transform:rotate(-90deg);animation:spin 1.5s cubic-bezier(.45,0,.2,1) backwards,ring 1.5s cubic-bezier(.6,0,.2,1) backwards}"
-    ".disc{fill:var(--accent);animation:pop .5s cubic-bezier(.2,.8,.2,1) 1.4s backwards}"
-    ".tick{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;"
-    "animation:draw .4s cubic-bezier(.4,0,.2,1) 1.7s backwards}"
-    "@keyframes spin{from{transform:rotate(-90deg)}to{transform:rotate(990deg)}}"
-    "@keyframes ring{0%{stroke-dashoffset:170}55%{stroke-dashoffset:120}100%{stroke-dashoffset:0}}"
-    "@keyframes pop{from{transform:scale(0);opacity:0}}@keyframes draw{from{stroke-dashoffset:40}}"
-    "@keyframes rise{from{opacity:0;transform:translateY(6px)}}"
-    ".foot{margin:1.1rem 0 0;color:var(--muted);font-size:.8rem}"
-    ".lede{margin:.7rem 0 0;color:var(--soft);font-size:.97rem}.lede b{color:var(--ink);font-weight:600}"
-    ".actions{display:flex;gap:.6rem;margin-top:1.6rem}.actions button{flex:1;margin:0}input[type=hidden]{display:none}"
-    ".quiet{padding:.8rem 1.2rem;font-size:1rem;font-weight:600;border:1px solid var(--border);border-radius:10px;"
-    "color:var(--ink);background:var(--card);transition:background-color .15s}.quiet:hover{background:var(--dim)}"
-    ".quiet:focus-visible{outline:2px solid var(--accent-soft);outline-offset:2px}"
-    "@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}")
-DONE_MARK = ('<svg width="76" height="76" viewBox="0 0 72 72" aria-hidden="true"><circle class="ring" cx="36" cy="36" r="30"/>'
-             '<circle class="disc" cx="36" cy="36" r="30"/><path class="tick" d="M24 37l8.5 8.5L49 28"/></svg>')
+    ":root{color-scheme:light;--bg:#f7f8fb;--surface:#ffffff;--surface-hover:#f1f3f7;--line:rgba(26,34,56,.11);"
+    "--line-strong:rgba(26,34,56,.22);--ink:#1a2238;--ink-2:#5b6478;--muted:#677084;--brand:#f97316;"
+    "--brand-ink:#c2410c;--track:#dde1ea;--cta-bg:#1a2238;--cta-hover:#27314f;--cta-fg:#ffffff;"
+    "--good:#15803d;--bad:#b91c1c;--bad-bg:#fef2f2;--bad-line:rgba(185,28,28,.25)}"
+    "*{box-sizing:border-box}html,body{margin:0;padding:0;height:100%}"
+    "body{min-height:100vh;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"
+    "'SF Pro Text','Inter','Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}"
+    ".mono{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}"
+    ".num{font-variant-numeric:tabular-nums}"
+    ".wiz{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:40px 24px 32px}"
+    ".col{width:100%;max-width:39rem}.logo-row{display:flex;justify-content:center;margin-bottom:24px}"
+    ".rail{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:32px;gap:8px}"
+    ".rail-l{justify-self:start}.rail-c{justify-self:center}"
+    ".rail-r{justify-self:end;font-size:13px;color:var(--muted)}"
+    ".ghost{appearance:none;border:1px solid transparent;background:transparent;color:var(--ink-2);font:inherit;"
+    "font-size:13.5px;font-weight:500;height:28px;padding:0 10px;margin-left:-10px;border-radius:6px;display:inline-flex;"
+    "align-items:center;gap:5px;cursor:pointer;transition:background-color .15s,color .15s}"
+    ".ghost:hover{background:var(--surface-hover);color:var(--ink)}"
+    ".ghost:focus-visible{outline:2px solid var(--brand);outline-offset:2px}"
+    ".prog{width:56px;height:6px;border-radius:999px;background:var(--track);overflow:hidden}"
+    ".prog-fill{height:100%;border-radius:999px;background:var(--brand)}"
+    ".wiz-main{flex:1;width:100%;max-width:39rem;display:flex;flex-direction:column;justify-content:center;padding:40px 0}"
+    ".eyebrow{margin:0 0 8px;font-size:15px;font-weight:400;color:var(--ink-2);font-variant-numeric:tabular-nums}"
+    "h1{margin:0;font-size:30px;line-height:1.18;font-weight:600;letter-spacing:-.025em;color:var(--ink)}"
+    ".done-head{display:inline-flex;align-items:center;gap:12px}"
+    ".lede{margin:10px 0 0;font-size:14px;line-height:1.55;color:var(--ink-2);max-width:52ch}"
+    ".lede b{color:var(--ink);font-weight:600}"
+    ".msg.bad{margin:16px 0 0;padding:10px 12px;border:1px solid var(--bad-line);border-radius:6px;"
+    "background:var(--bad-bg);color:var(--bad);font-size:13.5px;font-weight:500}"
+    ".rows{margin-top:28px;border-top:1px solid var(--line)}"
+    ".row-btn{appearance:none;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);"
+    "padding:18px 8px;display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;color:var(--ink);"
+    "font:inherit;transition:background-color .15s}"
+    ".row-btn:hover{background:var(--surface)}.row-btn:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}"
+    ".row-left{display:inline-flex;align-items:center;gap:12px;font-size:15px;font-weight:600;color:var(--ink)}"
+    ".row-ic{color:var(--ink-2);display:inline-flex}"
+    ".row-right{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;color:var(--muted)}"
+    ".field{margin-top:24px}.field-label{display:block;font-size:13.5px;font-weight:500;color:var(--ink);margin-bottom:8px}"
+    "input[type=password]{display:block;width:100%;height:40px;padding:0 12px;border-radius:6px;"
+    "border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-size:14px}"
+    "input[type=password]:focus{outline:0;border-color:var(--brand)}"
+    ".hint{margin:6px 0 0;font-size:12.5px;color:var(--muted)}"
+    ".drop{border:1px dashed var(--line-strong);border-radius:8px;background:var(--surface);padding:16px;"
+    "transition:border-color .15s}.drop:hover,.drop:focus-within{border-color:var(--brand)}"
+    ".drop input[type=file]{display:block;width:100%;font:inherit;font-size:13.5px;color:var(--ink-2);cursor:pointer}"
+    ".drop input::file-selector-button{margin-right:12px;height:34px;padding:0 14px;border:1px solid var(--line-strong);"
+    "border-radius:6px;background:var(--surface-hover);color:var(--ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}"
+    ".spec-line{margin:10px 0 0;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}"
+    ".scope-list{margin-top:24px;border-top:1px solid var(--line)}"
+    ".scope{display:flex;align-items:center;gap:12px;padding:14px 2px;border-bottom:1px solid var(--line);font-size:14px;"
+    "color:var(--ink-2)}.scope-ic{color:var(--ink-2);display:inline-flex}"
+    ".dock{width:100%;max-width:39rem;margin-top:auto;padding-top:24px;display:flex;flex-direction:column;gap:18px}"
+    ".note{margin:0;text-align:center;font-size:12px;line-height:1.5;color:var(--muted)}"
+    ".dock-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px}"
+    ".alt{font-size:12.5px;color:var(--muted)}"
+    ".alt-btn{appearance:none;border:0;background:transparent;padding:0;color:var(--ink);font:inherit;font-weight:500;"
+    "text-decoration:underline;text-underline-offset:4px;cursor:pointer}.alt-btn:hover{color:var(--brand-ink)}"
+    ".cta{appearance:none;height:40px;padding:0 16px;border:1px solid transparent;border-radius:6px;background:var(--cta-bg);"
+    "color:var(--cta-fg);font:inherit;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:8px;"
+    "cursor:pointer;white-space:nowrap;transition:background-color .15s,transform .15s}"
+    ".cta:hover{background:var(--cta-hover)}.cta:active{transform:translateY(1px)}"
+    ".cta:focus-visible{outline:2px solid var(--brand);outline-offset:2px}input[type=hidden]{display:none}"
+    ".ed-shell{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:0 24px 48px}"
+    ".ed-nav{width:100%;max-width:52rem;height:68px;display:flex;align-items:center;justify-content:space-between;"
+    "border-bottom:1px solid var(--line)}"
+    ".brand-link{display:inline-flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-size:14.5px;"
+    "font-weight:600;letter-spacing:-.01em}"
+    ".nav-links{display:flex;align-items:center;gap:18px}"
+    ".nav-links a{color:var(--ink-2);text-decoration:none;font-size:13.5px;font-weight:500;padding:4px 0;"
+    "border-bottom:1.5px solid transparent}"
+    ".nav-links a:hover{color:var(--ink)}.nav-links a.active{color:var(--ink);border-bottom-color:var(--brand)}"
+    ".ed-main{width:100%;max-width:52rem;padding-top:32px}"
+    ".ed-main.home-main{flex:1;display:flex;flex-direction:column;justify-content:center;padding-top:24px}"
+    ".home-split{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}"
+    ".home-title{font-size:36px;line-height:1.12;letter-spacing:-.028em;margin:0}"
+    ".mcp-strip{margin-top:24px;display:flex;align-items:center;height:40px;padding:0 12px;border-radius:6px;"
+    "border:1px solid var(--line-strong);background:var(--surface);font-size:13px;color:var(--ink);overflow-x:auto}"
+    ".ed-note{margin:8px 0 0;font-size:12.5px;color:var(--muted)}"
+    ".ed-note a{color:var(--brand-ink);text-decoration:underline;text-underline-offset:3px}"
+    ".rep-rows{margin-top:10px;border-top:1px solid var(--line)}"
+    ".rep-row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);"
+    "font-size:13.5px}.rep-row span{color:var(--ink-2)}.rep-row b{font-weight:600;color:var(--ink)}"
+    ".rep-row b.good{color:var(--good)}.rep-row b.bad{color:var(--bad)}"
+    ".steps-strip{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);display:grid;"
+    "grid-template-columns:repeat(3,1fr);gap:24px}"
+    ".step-k{display:block;font-size:12px;font-weight:600;color:var(--brand-ink);margin-bottom:4px}"
+    ".step-item p{margin:0;font-size:13px;line-height:1.5;color:var(--ink-2)}"
+    ".bench-strip{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;"
+    "align-items:center;gap:8px 18px;font-size:12.5px;color:var(--muted)}"
+    ".bench-strip b{color:var(--ink);font-weight:600}"
+    ".bench-strip a{margin-left:auto;color:var(--brand-ink);text-decoration:underline;text-underline-offset:3px}"
+    ".ed-article{max-width:44rem}.ed-article h1{font-size:28px}"
+    ".ed-article h2{margin:18px 0 6px;padding-top:14px;border-top:1px solid var(--line);font-size:15.5px;"
+    "font-weight:600;color:var(--ink)}"
+    ".ed-article p,.ed-article li{font-size:13.5px;line-height:1.55;color:var(--ink-2);max-width:68ch}"
+    ".ed-article ul{padding-left:18px;margin:4px 0 0}.ed-article li{margin:3px 0}"
+    ".ed-article code{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12.5px;"
+    "background:var(--surface-hover);padding:2px 6px;border-radius:4px;color:var(--ink)}"
+    ".ed-article a{color:var(--brand-ink);text-decoration:underline;text-underline-offset:3px}"
+    ".ed-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}"
+    ".ed-table th,.ed-table td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}"
+    ".ed-table th{font-size:12px;font-weight:500;color:var(--muted)}"
+    ".ed-table td:first-child{white-space:nowrap;padding-right:20px}"
+    "@media (max-width:720px){.home-split,.steps-strip{grid-template-columns:1fr;gap:24px}"
+    ".bench-strip a{margin-left:0}.dock-bar{flex-direction:column;align-items:stretch}.cta{justify-content:center}}"
+    "@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}"
+)
+
+BRAND_48 = (
+    '<svg width="48" height="48" viewBox="0 0 100 100" aria-hidden="true">'
+    '<rect width="100" height="100" rx="20" fill="#f97316"/>'
+    '<path d="M39 30V70L74 50z" fill="#fff"/></svg>'
+)
+ICON_BACK = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+    '<path d="M7.828 11H20v2H7.828l5.364 5.364-1.414 1.414L4 12l7.778-7.778 1.414 1.414z"/></svg>'
+)
+ICON_ARROW_R = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+    '<path d="M16.172 11l-5.364-5.364 1.414-1.414L20 12l-7.778 7.778-1.414-1.414L16.172 13H4v-2z"/></svg>'
+)
+ICON_UPLOAD = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/>'
+    '<path d="M4 17v1.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V17"/></svg>'
+)
+ICON_KEY = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8"/><path d="m16 7 2 2"/></svg>'
+)
+ICON_CHECK_CIRCLE = (
+    '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f97316" '
+    'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<circle cx="12" cy="12" r="9.5"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>'
+)
+ICON_VIDEO = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2v8l-4-2z"/></svg>'
+)
+ICON_SHIELD = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3z"/></svg>'
+)
+CLAUDE_SM = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">'
+    '<path fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg>'
+)
 PAY_MODES = ("free", "key")
 TITLE_UPLOAD, TITLE_CHOOSE = "Upload your draft Short", "Upload a draft"
 
 
+def _wizard_html(
+    title: str,
+    *,
+    progress_pct: int = 100,
+    eyebrow: str | None = None,
+    heading_html: str | None = None,
+    lede_html: str = "",
+    main_extra: str = "",
+    note_text: str | None = None,
+    alt_html: str = "",
+    cta_html: str = "",
+    left_ctrl: str = "",
+    right_label: str = "",
+) -> str:
+    """Three-band open-canvas wizard shell used by the upload and OAuth flows."""
+    pct = max(0, min(100, int(progress_pct)))
+    rail = (
+        '<div class="col">'
+        f'<div class="logo-row">{BRAND_48}</div>'
+        '<div class="rail">'
+        f'<div class="rail-l">{left_ctrl}</div>'
+        f'<div class="rail-c"><div class="prog" aria-label="Progress"><div class="prog-fill" style="width:{pct}%"></div></div></div>'
+        f'<div class="rail-r">{html.escape(right_label)}</div>'
+        '</div></div>'
+    )
+    dock_bar = f'<div class="dock-bar"><div class="alt">{alt_html}</div><div>{cta_html}</div></div>' if (alt_html or cta_html) else ""
+    note = f'<p class="note">{html.escape(note_text, quote=False)}</p>' if note_text else ""
+    dock = f'<footer class="dock">{note}{dock_bar}</footer>' if (note or dock_bar) else ""
+    eyebrow_html = f'<p class="eyebrow">{html.escape(eyebrow)}</p>' if eyebrow else ""
+    heading = f'<h1>{html.escape(title) if heading_html is None else heading_html}</h1>'
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
+        f'<style>{STYLE}</style></head><body>'
+        '<div class="wiz">'
+        f'{rail}'
+        f'<main class="wiz-main">{eyebrow_html}{heading}{lede_html}{main_extra}</main>'
+        f'{dock}'
+        '</div></body></html>'
+    )
+
+
 def _choice(cfg: config.Config) -> str:
     """First page: who pays. Each option is a submit button of a GET form, so the page carries no address."""
-    return ('<form method="get" class="opts">'
-            f'<button class="opt" name="pay" value="free">Free upload <span>{cfg.DRAFTS_PER_DAY} a day</span></button>'
-            '<button class="opt" name="pay" value="key">Use your own Gemini key</button></form>')
+    return (
+        '<form method="get" class="rows">'
+        '<button class="row-btn" name="pay" value="free">'
+        f'<span class="row-left"><span class="row-ic">{ICON_UPLOAD}</span><span>Free upload</span></span>'
+        f'<span class="row-right"><span class="num">{cfg.DRAFTS_PER_DAY} a day</span>{ICON_ARROW_R}</span>'
+        '</button>'
+        '<button class="row-btn" name="pay" value="key">'
+        f'<span class="row-left"><span class="row-ic">{ICON_KEY}</span><span>Use your own Gemini key</span></span>'
+        f'<span class="row-right"><span>Unlimited</span>{ICON_ARROW_R}</span>'
+        '</button>'
+        '</form>'
+    )
 
 
 def _form(cfg: config.Config, pay: str | None = None) -> str:
     """Second page: the upload form. With ``pay == "key"`` it also asks for the user's own Gemini key."""
-    containers = (f"a {cfg.ALLOWED_CONTAINERS[0]} file" if len(cfg.ALLOWED_CONTAINERS) == 1
-                  else f"an {', '.join(cfg.ALLOWED_CONTAINERS[:-1])} or {cfg.ALLOWED_CONTAINERS[-1]} file")
-    reqs = [f"{cfg.MIN_DURATION_S:g}-{cfg.MAX_DURATION_S:g} seconds long", "vertical or square",
-            containers, f"{cfg.MAX_UPLOAD_BYTES / config.MIB:g} MB or smaller"]
-    key = ('<input type="hidden" name="pay" value="key">'
-           '<label for="gemini_key">Your Gemini API key</label>'
-           f'<input id="gemini_key" name="gemini_key" type="password" maxlength="{MAX_KEY_CHARS}" autocomplete="off" required>'
-           '<p class="note">Used for this one video only and never stored.</p>') if pay == "key" else ""
+    containers = ", ".join(cfg.ALLOWED_CONTAINERS)
+    specs = (
+        f"{cfg.MIN_DURATION_S:g}-{cfg.MAX_DURATION_S:g} seconds · vertical or square · "
+        f"{containers} · {cfg.MAX_UPLOAD_BYTES / config.MIB:g} MB"
+    )
+    key = (
+        '<input type="hidden" name="pay" value="key">'
+        '<div class="field">'
+        '<label class="field-label" for="gemini_key">Gemini API key</label>'
+        f'<input id="gemini_key" name="gemini_key" type="password" maxlength="{MAX_KEY_CHARS}" '
+        'autocomplete="off" placeholder="AIza..." required>'
+        '<p class="hint">Used for this one video only and never stored.</p>'
+        '</div>'
+    ) if pay == "key" else ""
     return (
-        '<form method="post" enctype="multipart/form-data">'
-        + key + '<label for="video">Video file</label>'
+        '<form method="get" id="back"></form>'
+        '<form method="get" id="switch">'
+        f'<input type="hidden" name="pay" value="{"free" if pay == "key" else "key"}"></form>'
+        '<form method="post" id="up" enctype="multipart/form-data">'
+        f'{key}'
+        '<div class="field">'
+        '<div class="drop">'
         '<input id="video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" required>'
-        '<div class="reqs"><p>Make sure it is:</p><ul>' + "".join(f"<li>{html.escape(r)}</li>" for r in reqs) + "</ul></div>"
-        '<div class="actions"><button class="quiet" form="back" formnovalidate>Back</button>'
-        '<button class="go" type="submit">Upload</button></div></form>')
+        '</div>'
+        f'<p class="spec-line">{html.escape(specs)}</p>'
+        '</div>'
+        '</form>'
+    )
 
 
 def page(status: int, message: str | None = None, form: str | None = None, extra: str | None = None,
-         title: str = TITLE_UPLOAD, back: bool = False, foot: bool = True) -> Response:
-    """One page of the upload flow. A message with a 2xx status is the finished state (animated check mark, no
-    title); any other message is an error line above the form."""
+         title: str = TITLE_UPLOAD, back: bool = False, foot: bool = True, *,
+         pay: str | None = None, cfg: config.Config = config.CONFIG) -> Response:
+    """One page of the upload flow. A message with a 2xx status is the finished state; any other message is an
+    error banner above the form."""
     said = html.escape(message, quote=False) if message else ""
-    escaped_title = html.escape(title)
+    foot_note = "Your video is deleted from the server as soon as the analysis is finished." if foot else None
     if message and status < 300:
-        main = f'<div class="done">{DONE_MARK}<p class="msg">{said}</p></div>'
+        body = _wizard_html(
+            "Upload received",
+            progress_pct=100,
+            heading_html=f'<span class="done-head">{ICON_CHECK_CIRCLE}<span>Draft uploaded</span></span>',
+            lede_html=f'<p class="lede">{said}</p>',
+            note_text=foot_note,
+        )
+    elif back and form is not None:
+        heading = "Upload with your Gemini key" if pay == "key" else title
+        msg_html = f'<p class="msg bad">{said}</p>' if message else ""
+        extra_html = f'<p class="hint">{html.escape(extra, quote=False)}</p>' if extra else ""
+        alt = (
+            '<button class="alt-btn" form="switch" formnovalidate>Use free upload</button>'
+            if pay == "key"
+            else '<button class="alt-btn" form="switch" formnovalidate>Own Gemini key?</button>'
+        )
+        body = _wizard_html(
+            title,
+            progress_pct=100,
+            eyebrow="2 / 2",
+            heading_html=html.escape(heading),
+            main_extra=msg_html + extra_html + form,
+            note_text=foot_note,
+            alt_html=alt,
+            cta_html=f'<button class="cta" type="submit" form="up">{ICON_UPLOAD}Upload</button>',
+            left_ctrl=f'<button class="ghost" form="back" formnovalidate>{ICON_BACK}<span>Back</span></button>',
+        )
+    elif form is not None and status < 400:
+        ttl_min = max(1, cfg.UPLOAD_TTL_S // 60)
+        body = _wizard_html(
+            title,
+            progress_pct=50,
+            eyebrow="1 / 2",
+            main_extra=form,
+            note_text=f"One-time link · expires in {ttl_min} min",
+        )
     else:
-        main = (('<form method="get" id="back"></form>' if back else "")
-                + f"<h1>{escaped_title}</h1>" + (f'<p class="msg bad">{said}</p>' if message else "")
-                + (f'<p class="note">{html.escape(extra, quote=False)}</p>' if extra else "") + (form or ""))
-    body = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{escaped_title}</title>'
-            f'<style>{STYLE}</style></head><body><main class="card">{main}'
-            + ('<p class="foot">Your video is deleted from the server as soon as the analysis is finished.</p>' if foot else "")
-            + "</main></body></html>")
+        msg_html = f'<p class="msg bad">{said}</p>' if message else ""
+        extra_html = f'<p class="hint">{html.escape(extra, quote=False)}</p>' if extra else ""
+        body = _wizard_html(title, progress_pct=100, main_extra=msg_html + extra_html, note_text=foot_note)
     return Response(body, status_code=status, media_type="text/html; charset=utf-8", headers=SECURITY_HEADERS)
 
 
@@ -820,9 +1012,9 @@ def upload_routes(state: AppState) -> list[Route]:
         pay = request.query_params.get("pay")
         if pay not in PAY_MODES:
             info.outcome = "choose"
-            return page(200, form=_choice(cfg), title=TITLE_CHOOSE, foot=False)
+            return page(200, form=_choice(cfg), title=TITLE_CHOOSE, foot=False, cfg=cfg)
         info.outcome = "form"
-        return page(200, form=_form(cfg, pay), back=True)
+        return page(200, form=_form(cfg, pay), back=True, pay=pay, cfg=cfg)
 
     async def receive(request: Request) -> Response:
         info: RequestInfo = request.scope["so"]
@@ -836,11 +1028,12 @@ def upload_routes(state: AppState) -> list[Route]:
         boundary = options.get(b"boundary", b"")
         if kind != b"multipart/form-data" or not boundary or len(boundary) > 200:
             info.outcome = "refused:bad_form"
-            return page(400, MSG_BAD_FORM, _form(cfg, pay), back=True)
+            return page(400, MSG_BAD_FORM, _form(cfg, pay), back=True, pay=pay, cfg=cfg)
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > cfg.MAX_UPLOAD_BYTES + MAX_FORM_OVERHEAD_BYTES:
             info.outcome = "refused:too_large"
-            return page(413, media.default_message("too_large", cfg), _form(cfg, pay), MSG_TRY_AGAIN, back=True)
+            return page(413, media.default_message("too_large", cfg), _form(cfg, pay), MSG_TRY_AGAIN,
+                        back=True, pay=pay, cfg=cfg)
         try:
             draft = await thread(store.claim_upload, upload_id)
         except UploadUnavailable:
@@ -916,8 +1109,8 @@ def upload_routes(state: AppState) -> list[Route]:
                 pay = form.pay
             if refusal.outcome in ("bad_key", "limit:user_daily", "limit:day_cap", "limit:month_cap"):
                 pay = "key"
-            return page(refusal.status, refusal.message, _form(cfg, pay), MSG_TRY_AGAIN, back=True)
-        return page(refusal.status, refusal.message, extra=None if refusal.message == MSG_NEW_LINK else MSG_NEW_LINK)
+            return page(refusal.status, refusal.message, _form(cfg, pay), MSG_TRY_AGAIN, back=True, pay=pay, cfg=cfg)
+        return page(refusal.status, refusal.message, extra=None if refusal.message == MSG_NEW_LINK else MSG_NEW_LINK, cfg=cfg)
 
     return [Route("/u/{upload_id:path}", show, methods=["GET"]), Route("/u/{upload_id:path}", receive, methods=["POST"])]
 
@@ -946,12 +1139,21 @@ async def _read_bounded_body(request: Request, max_bytes: int) -> bytes | None:
     return bytes(buf)
 
 
-def sign_in_page(status: int, title: str, inner: str, form_origin: str | None = None) -> Response:
+def sign_in_page(status: int, title: str, inner: str, form_origin: str | None = None, *,
+                 lede_html: str = "", alt_html: str = "", cta_html: str = "", left_ctrl: str = "",
+                 right_label: str = "", progress_pct: int = 100) -> Response:
     """A page of the sign-in flow, in the look of the upload pages. ``inner`` is trusted HTML (escape what goes
     into it); ``form_origin`` is the one other origin the page's form may redirect to."""
-    body = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
-            f'<style>{STYLE}</style></head><body><main class="card"><h1>{html.escape(title)}</h1>{inner}</main></body></html>')
+    body = _wizard_html(
+        title,
+        progress_pct=progress_pct,
+        lede_html=lede_html,
+        main_extra=inner,
+        alt_html=alt_html,
+        cta_html=cta_html,
+        left_ctrl=left_ctrl,
+        right_label=right_label,
+    )
     headers = dict(SECURITY_HEADERS)
     if form_origin:
         headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
@@ -999,9 +1201,10 @@ def sign_in_routes(state: AppState) -> list[Route]:
         if new and user.status == "pending" and state.notifier is not None:
             state.notifier.signup(user)
         if user.status == "blocked":
-            return sign_in_page(403, "No access", _note(MSG_BLOCKED))
+            return sign_in_page(403, "No access", _note(MSG_BLOCKED), right_label=user.email)
         if user.status == "pending":
-            return sign_in_page(200, "Waiting for approval", _signed_in(user.email) + _note(MSG_WAITING))
+            return sign_in_page(200, "Waiting for approval", _signed_in(user.email) + _note(MSG_WAITING),
+                                right_label=user.email, progress_pct=50)
         client = await provider.get_client(client_id)
         if client is None:
             info.outcome = "bad_state"
@@ -1009,15 +1212,26 @@ def sign_in_routes(state: AppState) -> list[Route]:
         ticket = await thread(provider.offer_consent, client_id, params, user.id)
         target = urlsplit(str(params.redirect_uri))
         name = " ".join(str(client.client_name or "An app").split())[:60]
-        inner = (_note(f"{name} will be able to check your draft Shorts and read the results. "
-                       f"After you allow it, you go back to {target.netloc or target.scheme}.")
-                 + _signed_in(user.email)
-                 + f'<form method="post" action="{oauth.CONSENT_PATH}" class="actions">'
-                 f'<input type="hidden" name="ticket" value="{html.escape(ticket)}">'
-                 '<button class="quiet" name="choice" value="deny">Cancel</button>'
-                 '<button class="go" name="choice" value="allow">Allow</button></form>')
-        return sign_in_page(200, "Connect YouTube Short Copilot?", inner,
-                            form_origin=f"{target.scheme}://{target.netloc}" if target.netloc else f"{target.scheme}:")
+        dest = html.escape(target.netloc or target.scheme)
+        scopes = (
+            '<div class="scope-list">'
+            f'<div class="scope"><span class="scope-ic">{ICON_VIDEO}</span><span>Check drafts and read predictions</span></div>'
+            f'<div class="scope"><span class="scope-ic">{ICON_SHIELD}</span><span>Never posts or edits YouTube</span></div>'
+            '</div>'
+            f'<form method="post" action="{oauth.CONSENT_PATH}" id="consent">'
+            f'<input type="hidden" name="ticket" value="{html.escape(ticket)}"></form>'
+        )
+        return sign_in_page(
+            200,
+            f"Connect {name}?",
+            scopes,
+            form_origin=f"{target.scheme}://{target.netloc}" if target.netloc else f"{target.scheme}:",
+            lede_html=_note(f"{name} can check your draft Shorts and read the results."),
+            alt_html=f"Returns to {dest}",
+            cta_html=f'<button class="cta" name="choice" value="allow" form="consent">{CLAUDE_SM}Allow</button>',
+            left_ctrl=f'<button class="ghost" name="choice" value="deny" form="consent">{ICON_BACK}<span>Cancel</span></button>',
+            right_label=user.email,
+        )
 
     async def consent(request: Request) -> Response:
         info: RequestInfo = request.scope["so"]
@@ -1068,10 +1282,14 @@ def approve_routes(state: AppState) -> list[Route]:
         info.outcome = "shown:" + user.status
         if user.status != "pending":
             return sign_in_page(200, f"Already {user.status}", describe(user))
-        return sign_in_page(200, "Approve this user?", describe(user)
-                            + f'<form method="post" action="{notify.APPROVE_PATH}" class="actions">'
-                            f'<input type="hidden" name="t" value="{html.escape(token)}">'
-                            '<button class="go">Approve</button></form>')
+        return sign_in_page(
+            200,
+            "Approve this user?",
+            f'<form method="post" action="{notify.APPROVE_PATH}" id="approve">'
+            f'<input type="hidden" name="t" value="{html.escape(token)}"></form>',
+            lede_html=describe(user),
+            cta_html='<button class="cta" form="approve">Approve</button>',
+        )
 
     async def approve(request: Request) -> Response:
         info: RequestInfo = request.scope["so"]
@@ -1132,9 +1350,8 @@ ICON_FILES = {"/icon.png": ("icon.png", "image/png"), "/apple-touch-icon.png": (
               "/favicon.ico": ("favicon.ico", "image/x-icon")}
 
 
-def icon_routes() -> list[Route]:
-    """The connector's logo (orange square, white play mark) and a one-line home page that points at it: public,
-    the only files the server hands out. Claude shows the site icon of the address's registered domain."""
+def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[Route]:
+    """The connector's logo (orange square, white play mark) and the public landing page ``/``."""
     def route(path: str, name: str, mime: str) -> Route:
         data = (ASSETS / name).read_bytes()
 
@@ -1145,21 +1362,11 @@ def icon_routes() -> list[Route]:
                                                             "Cache-Control": "public, max-age=86400",
                                                             "Cross-Origin-Resource-Policy": "cross-origin"})
         return Route(path, icon, methods=["GET"])
+
     async def home(request: Request) -> Response:
         info: RequestInfo = request.scope["so"]
         info.route, info.outcome = "/", "home"
-        body = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-                '<meta name="viewport" content="width=device-width,initial-scale=1"><title>YouTube Short Copilot</title>'
-                '<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/icon.svg" type="image/svg+xml">'
-                '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
-                f'<style>{STYLE}</style></head><body><main class="card"><h1>YouTube Short Copilot</h1>'
-                '<p class="note">A connector for Claude that checks a draft YouTube Short before you post it. '
-                'Add it in Claude under Connectors to use it.</p>'
-                '<p class="note"><a href="/docs">How it works</a> &middot; <a href="/privacy">Privacy policy</a></p>'
-                '</main></body></html>')
-        headers = {**SECURITY_HEADERS, "Cache-Control": "public, max-age=3600"}
-        headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("default-src 'none'", "default-src 'none'; img-src 'self'")
-        return Response(body, media_type="text/html; charset=utf-8", headers=headers)
+        return pages.home_response(base_url, cfg, STYLE, SECURITY_HEADERS)
 
     return [Route("/", home, methods=["GET"]), *(route(path, name, mime) for path, (name, mime) in ICON_FILES.items())]
 
@@ -1289,7 +1496,8 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
                             headers={"Cache-Control": "no-store"})
 
     routes = [Route("/health", health, methods=["GET"]), Route("/ready", ready_probe, methods=["GET"]),
-              Route("/mcp", endpoint=McpAuth(state, manager.handle_request)), *upload_routes(state), *icon_routes(),
+              Route("/mcp", endpoint=McpAuth(state, manager.handle_request)), *upload_routes(state),
+              *icon_routes(cfg.PUBLIC_BASE_URL, cfg),
               *pages.routes(cfg.PUBLIC_BASE_URL, cfg, STYLE, SECURITY_HEADERS, contact_email, seen_page)]
     if state.oauth is not None:
         routes += oauth_routes(state)
