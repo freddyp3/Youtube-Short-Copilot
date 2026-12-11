@@ -353,9 +353,13 @@ def test_full_flow_upload_then_results(env, clips, tmp_path):
         assert_page_headers(r)
         got = env.call(c, "get_retention", {"draft_id": start["draft_id"], "wait_s": 20})
         assert got["status"] == "done" and got["model_written_fields"][0] == "advice"
-        assert got["advice"] == ["Cut the first second.", "End right on the payoff."]
+        assert got["duration_s"] == pytest.approx(9.0, abs=0.5)
+        assert got["curve"]["viewers_per_100"] != got["reference"]["viewers_per_100"]
+        assert len(got["chart_points"]) >= 10
+        assert got["pacing_snapshot"]["arc"] == "build" and got["pacing_snapshot"]["payoff_count"] == 2
+        assert got["advice"] and "celebration tail" in got["advice"][0]
         assert set(got["segments"]) == {"early", "mid", "late"} and got["how_to_read"] == tools.HOW_TO_READ
-        assert [(d["t_s"], d["rank"]) for d in got["drop_moments"]] == [(2.0, 1), (7.0, 2)]
+        assert [(d["t_s"], d["rank"]) for d in got["drop_moments"]] == [(1.0, 2), (6.8, 1)]
         env.idle()
         assert env.call(c, "get_draft_status", {"draft_id": start["draft_id"]})["status"] == "done"
         raw_ret = env.rpc(c, "tools/call", {"name": "get_retention", "arguments": {"draft_id": start["draft_id"], "wait_s": 20}})
@@ -370,6 +374,7 @@ def test_full_flow_upload_then_results(env, clips, tmp_path):
         brief = env.call(c, "get_audience_brief", {"draft_id": start["draft_id"]})
         assert brief["status"] == "done" and brief["writing_rules"] == B.WRITING_RULES and "game_note" not in brief
         assert len(brief["draft_description_untrusted_text"]) == 9
+        assert "Mortis" in brief["search_hints_untrusted_text"] and "Brawl Ball" in brief["search_hints_untrusted_text"]
 
         assert c.get(start["upload_url"].removeprefix(BASE)).status_code == 404        # the link was used
         r = env.upload(c, start["upload_url"], clips["good"])
@@ -760,7 +765,8 @@ def test_instructions_keep_ideas_grounded_in_tool_results_and_close_to_the_draft
         text = " ".join(_app.INSTRUCTIONS.split())
     for phrase in ("each one grounded in a tool result", "same footage, same concept", "Do not use general YouTube advice",
                    "give fewer", "do not add fixes of your own", "not tested predictions",
-                   "change to the video's structure", "leave the content to the creator"):
+                   "change to the video's structure", "leave the content to the creator",
+                   "Retention curve", "Ready to post"):
         assert phrase in text, phrase
 
 

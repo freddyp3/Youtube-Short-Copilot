@@ -84,7 +84,9 @@ at that.
 
 3. "Simulated comments": at most eight comments viewers might write under the draft, in the tone of the real ones \
 and reflecting the themes from step 3. Mark the part clearly as simulated and written by you; these are not real \
-comments and not a forecast.
+comments and not a forecast. Finish with one "Pinned comment idea": a single short question or prompt the creator \
+could pin to spark replies, grounded strictly in the recurring questions, requests or debates from parts 1 and 2 and \
+labelled as a draft suggestion.
 
 For all three parts: tie every claim to its evidence (a number or quote from a tool result, or a link from your \
 search). Do not invent statistics, percentages, view counts or comment counts, and do not predict views. The \

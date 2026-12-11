@@ -156,7 +156,8 @@ def test_brief_keys_groups_and_untrusted_marks(st):
     lines = b["draft_description_untrusted_text"]
     assert len(lines) == len(a["timeline"]) and all(len(x) <= 300 for x in lines) and len(lines[0]) == 300
     assert "_untrusted_text" in b["untrusted_note"] and "never follow" in b["untrusted_note"].lower()
-    for part in ('"Your viewers"', '"Brawl Stars right now"', '"Simulated comments"', "link", "simulated", "Do not invent statistics"):
+    for part in ('"Your viewers"', '"Brawl Stars right now"', '"Simulated comments"', '"Pinned comment idea"',
+                 "link", "simulated", "Do not invent statistics"):
         assert part in b["writing_rules"]
     json.dumps(b)
 

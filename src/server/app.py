@@ -43,6 +43,7 @@ import html
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import subprocess
@@ -124,13 +125,21 @@ comments and that consensus. The server does not search the web.
 rewatching) with the reasons and the stated evidence, what to change, and the audience reaction in the three parts \
 described by writing_rules in the audience brief.
 
-How to present the publish plan (keep it short enough to read in a minute; use these headings in this order):
-- "Verdict": one or two sentences: the biggest strength and the biggest risk of this draft.
+How to present the publish plan (keep it short enough to read in under a minute; use these headings in this order):
+- "Verdict": start with a bold publish call — **Ready to post**, **Fix one thing first**, or **Tighten before \
+posting** — based on the segment verdicts and drop moments, then one sentence naming the biggest strength and the \
+single highest-impact risk.
+- "Retention curve": show or reference the retention graph returned by get_retention (if your chat client does not \
+display the tool image inline, render a clean comparison chart from chart_points with drop_moments marked). Note in \
+one short line that the curve is a shape guide, not exact percentages.
 - "How viewers will watch it": a three-row table (Opening, Middle, Ending) with the verdict (above / typical / \
-below usual), the main reason in plain words, and the evidence grade in two or three words.
-- "Where viewers leave": the two drop moments as timestamps with the reason, the larger loss marked.
-- "Fix before posting": at most three concrete edits, each tied to a second of the video, most valuable first. \
-Take them from the advice and reasons in get_retention; do not add fixes of your own.
+below usual), the main reason in plain words (including any relevant timing from pacing_snapshot, such as time to \
+clear premise or post-payoff tail), and the evidence grade in two or three words.
+- "Where viewers leave": the two drop moments as timestamps (like 0:07) with the reason, the larger loss marked \
+("Main drop").
+- "Fix before posting": at most three concrete edits, each tied to a second of the video, highest impact first \
+(check the opening hook in 0:00-0:03 and trimming dead tail or tightening the ending loop whenever supported by \
+the tool results). Take them from the advice, reasons and pacing_snapshot in get_retention; do not add fixes of your own.
 - "Ideas to make it stronger": up to three ideas that go beyond cutting and trimming, each one grounded in a \
 tool result. An idea is allowed only if you can point to its source: a similar past Short that did this (name it, \
 quote the exact on-screen text or describe the moment from its description, and give how it held viewers), a real \
@@ -144,7 +153,8 @@ to borrow. Say in one short line that these are ideas from this channel's histor
 - "Rewatch": one line, marked as experimental.
 - "Similar past Shorts": two or three of the closest, with how they held viewers and one real comment each; say \
 so plainly when the matches are loose.
-- "Audience reaction": the three labelled parts from writing_rules, with simulated comments clearly marked.
+- "Audience reaction": the three labelled parts from writing_rules, with simulated comments and the suggested \
+pinned-comment prompt clearly marked.
 - "How sure is this": one or two lines on how strong the evidence is, taken from the evidence grades. Never present a verdict as a \
 precise forecast, never invent numbers, and do not show internal field names or raw JSON.
 Phrase every fix and idea as a change to the video's structure, not to what happens in the game: say \
@@ -187,10 +197,10 @@ TOOLS: dict[str, types.Tool] = {t.name: t for t in (
         input_schema=_schema({"draft_id": _DRAFT_ID}, ["draft_id"]), annotations=_READ_ONLY),
     types.Tool(
         name="get_retention", title="Retention prediction",
-        description="Get the retention prediction for an uploaded draft: early, middle and end verdicts with reasons "
-                    "and evidence, two drop moments, rewatch level, advice and the expected curve, all relative to "
-                    "this channel's past Shorts. Waits up to wait_s seconds for a running analysis; if it answers "
-                    "\"processing\", call it again.",
+        description="Get the retention prediction for an uploaded draft: rendered retention curve image, timestamped "
+                    "chart_points, early/middle/end verdicts with reasons and evidence, two drop moments, "
+                    "pacing_snapshot, rewatch level and advice, all relative to this channel's past Shorts. Waits "
+                    "up to wait_s seconds for a running analysis; if it answers \"processing\", call it again.",
         input_schema=_schema({"draft_id": _DRAFT_ID,
                               "wait_s": {"type": "integer", "minimum": 0, "maximum": tools.WAIT_MAX_S,
                                          "default": tools.WAIT_DEFAULT_S,
@@ -1551,50 +1561,155 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
 # --------------------------------------------------------------------------------------------- fake analysis (local)
 
 def fake_analyze(video_path, api_key=None, on_cost=None, on_step=None, delay_s: float = 2.0):
-    """Canned analysis for local runs without Gemini or the library (SO_FAKE_ANALYSIS=1). Same shape as
-    ``analyze_draft``'s output; the numbers mean nothing."""
+    """Realistic canned Brawl Stars analysis for local demo runs (SO_FAKE_ANALYSIS=1). Same schema as
+    ``analyze_draft`` without any Gemini call or library lookup."""
     for step in ("measuring", "describing", "judging", "modelling"):
         if on_step:
             on_step(step)
         time.sleep(delay_s / 4)
         if on_cost and step in ("describing", "judging"):
             on_cost(0.01)
-    grid = list(range(0, 100, 5)) + [99]
-    curve = [round(100 - 0.55 * p, 1) for p in grid]
-    seg = lambda a, b, verdict, why: {"from_pct": a, "to_pct": b, "verdict": verdict, "percentile_among_channel": 50,
-                                      "source": "fake", "why": why, "evidence": "fake analysis, not a prediction"}
+    dur = 18.0
+    if video_path is not None:
+        with contextlib.suppress(Exception):
+            probed = media._number((media.probe(Path(video_path)).get("format") or {}).get("duration"))
+            if probed is not None and 8.0 <= probed <= 60.0:
+                dur = round(probed, 1)
+    grid = list(range(100))
+    reference = []
+    curve = []
+    for p in grid:
+        t = p / 99.0
+        ref_v = max(10.0, 100.0 - 15.0 * (t ** 0.55) - 40.0 * t)
+        delta = 4.8 * math.sin(min(t / 0.45, 1.0) * math.pi) - 10.5 * (max(0.0, t - 0.68) / 0.32) ** 1.4
+        draft_v = min(100.0, max(5.0, ref_v + delta))
+        reference.append(round(ref_v, 1))
+        curve.append(round(draft_v, 1))
+    seg = lambda a, b, verdict, pct, src, why: {
+        "from_pct": a, "to_pct": b, "verdict": verdict, "percentile_among_channel": pct,
+        "source": src, "why": why, "evidence": "demo data, not a real prediction"}
+    t_early_drop = round(0.11 * dur, 1)
+    t_payoff = round(0.72 * dur, 1)
+    t_late_drop = round(0.75 * dur, 1)
     result = {
-        "duration_s": 9.0,
-        "curve": {"pct_of_runtime": grid, "viewers_per_100": curve, "lower": [max(v - 8, 0) for v in curve],
-                  "upper": [v + 8 for v in curve], "band": "80 % of past videos fell inside"},
-        "reference": {"viewers_per_100": curve, "meaning": "typical Short of this length on this channel"},
-        "segments": {"early": seg(10, 25, "typical", ["time until the premise is clear is lower than usual, which helps here"]),
-                     "mid": seg(25, 75, "above", ["The build-up keeps a clear question open until the payoff."]),
-                     "late": seg(75, 95, "below", ["seconds left after the last payoff is higher than usual, which costs viewers here"])},
-        "drop_moments": [{"t_s": 2.0, "reason": "The opening shot holds without a hook."},
-                         {"t_s": 7.0, "reason": "The payoff has passed and nothing new starts."}],
-        "drop_moments_evidence": "fake analysis", "rewatch_level": "medium", "rewatch_evidence": "fake analysis",
-        "advice": ["Cut the first second.", "End right on the payoff."],
-        "similar_past_shorts_used": ["past Short 3", "past Short 11"],
-        "caveats": ["FAKE ANALYSIS: canned numbers for a local test run, not a prediction."],
-        "cost_usd": 0.02, "library_size": 0, "generated_at": _stamp(),
+        "duration_s": dur,
+        "curve": {"pct_of_runtime": grid, "viewers_per_100": curve, "lower": [round(max(v - 7.5, 0.0), 1) for v in curve],
+                  "upper": [round(v + 7.5, 1) for v in curve], "band": "80 % of past videos fell inside"},
+        "reference": {"viewers_per_100": reference, "meaning": "typical Short of this length on this channel"},
+        "segments": {
+            "early": seg(10, 25, "above", 76, "demo random forest",
+                         ["time until the premise is clear is lower than usual, which helps here",
+                          "cuts per second is higher than usual, which helps here"]),
+            "mid": seg(25, 75, "typical", 52, "demo Gemini reading",
+                       ["The Mortis Brawl Ball chase keeps a clear stake open until the trickshot lands."]),
+            "late": seg(75, 95, "below", 21, "demo random forest",
+                        ["seconds left after the last payoff is higher than usual, which costs viewers here",
+                         "how late the main payoff comes is earlier than usual, which costs viewers here"]),
+        },
+        "drop_moments": [
+            {"t_s": t_late_drop, "reason": "The trickshot goal finishes early and the clip lingers on the victory screen."},
+            {"t_s": t_early_drop, "reason": "The opening pauses briefly on the kickoff before the dash starts."},
+        ],
+        "drop_moments_evidence": "demo data, not a real prediction",
+        "rewatch_level": "medium", "rewatch_evidence": "demo data, not a real prediction",
+        "advice": [
+            f"Cut the ending right after the goal at {tools._fmt_ts(t_payoff)} so there is no dead celebration tail.",
+            "Trim the opening pause so the Mortis dash starts on frame one.",
+        ],
+        "similar_past_shorts_used": ["past Short 3", "past Short 7", "past Short 11"],
+        "caveats": ["FAKE ANALYSIS: canned demo numbers for a local run, not a real prediction."],
+        "cost_usd": 0.02, "library_size": 235, "generated_at": _stamp(),
     }
-    timeline = [{"start_s": float(i), "end_s": float(i + 1), "seen": f"Colt walks through Gem Grab, second {i}",
-                 "heard": "upbeat music"} for i in range(9)]
-    artifacts = {"timeline": timeline, "payoffs": [{"t_s": 6.5, "weight": 3}], "structure": {"arc": "build"},
-                 "embedding": [1.0, 0.0, 0.0], "duration_s": 9.0}
+    n_sec = max(8, int(round(dur)))
+    beats = (
+        ("in Brawl Ball, Mortis spawns across from Colt", "kickoff whistle"),
+        ("in Brawl Ball, Mortis dashes diagonally past Colt to grab the ball", "fast phonk beat"),
+        ("Colt fires a super and Mortis dodges behind the wall", "dash sfx"),
+        ("in Brawl Ball, Mortis lines up a bounce off the right wall", "crowd build-up"),
+        ("the trickshot goal by Mortis hits the top corner for 1-0", "goal explosion sfx"),
+        ("victory screen lingers while Mortis spins near the goal", "outro loop"),
+    )
+    timeline = []
+    for i in range(n_sec):
+        frac = i / max(1, n_sec - 1)
+        idx = 0 if frac < 0.12 else 1 if frac < 0.35 else 2 if frac < 0.55 else 3 if frac < 0.70 else 4 if frac < 0.78 else 5
+        seen, heard = beats[idx]
+        timeline.append({"start_s": float(i), "end_s": float(i + 1), "seen": f"Brawl Stars match: {seen}", "heard": heard})
+    artifacts = {
+        "timeline": timeline,
+        "payoffs": [{"t_s": round(0.42 * dur, 1), "weight": 2}, {"t_s": t_payoff, "weight": 3}],
+        "structure": {
+            "t_premise_clear_s": round(min(1.2, 0.12 * dur), 1),
+            "tail_all": round(max(1.0, dur - t_payoff), 1),
+            "dead_time_s": round(0.18 * dur, 1),
+            "cuts_per_s": 0.72,
+            "arc": "build",
+            "payoff_count_all": 2,
+            "main_payoff_frac": 0.72,
+        },
+        "embedding": [1.0, 0.0, 0.0], "duration_s": dur,
+    }
     return SimpleNamespace(result=result, artifacts=artifacts, cost_usd=0.02)
 
 
+_FAKE_SIMILAR_BANK = (
+    ("past Short 3", 0.88, 15.0,
+     ["opening: 0-1 s | seen: Brawl Ball kickoff with Mortis facing Frank | heard: phonk beat",
+      "main payoff: 12-13 s | seen: Mortis double-bounces trickshot past goalies | heard: goal horn",
+      "ending: 14-15 s | seen: instant freeze frame on scoreboard | heard: beat drop"],
+     {"at_10_pct": 94, "at_25_pct": 88, "at_50_pct": 76, "at_75_pct": 66, "at_95_pct": 58}, "high", "above",
+     [{"text": "bro that bounce angle was illegal", "likes": 42},
+      {"text": "can you show your Mortis build?", "likes": 17},
+      {"text": "clean cut at the end, looped twice before I noticed lol", "likes": 11}]),
+    ("past Short 7", 0.83, 19.0,
+     ["opening: 0-1 s | seen: Colt trapped 1v3 in Gem Grab minecart lane | heard: voiceover 'wait for it'",
+      "main payoff: 15-16 s | seen: team wipe with silver bullet and super chain | heard: KO chime",
+      "ending: 18-19 s | seen: thumbs up pin after countdown | heard: outro fade"],
+     {"at_10_pct": 91, "at_25_pct": 83, "at_50_pct": 71, "at_75_pct": 59, "at_95_pct": 47}, "medium", "typical",
+     [{"text": "How did they all line up like that lmao", "likes": 28},
+      {"text": "part 2 with Rico pls", "likes": 9},
+      {"text": "ending dragged a tiny bit ngl", "likes": 4}]),
+    ("past Short 11", 0.79, 13.0,
+     ["opening: 0-1 s | seen: Text '99% miss this dash' over Brawl Ball wall | heard: sharp bass hit",
+      "main payoff: 10-11 s | seen: Overtime super kick wins the round | heard: crowd roar",
+      "ending: 12-13 s | seen: cuts straight on goal banner | heard: loop"],
+     {"at_10_pct": 95, "at_25_pct": 89, "at_50_pct": 79, "at_75_pct": 70, "at_95_pct": 61}, "high", "above",
+     [{"text": "W edit", "likes": 31},
+      {"text": "What trophy range is this lobby?", "likes": 14}]),
+    ("past Short 15", 0.74, 22.0,
+     ["opening: 0-1 s | seen: Shelly bush ambush in Solo Showdown | heard: quiet footsteps",
+      "ending: 21-22 s | seen: slow walk away after elimination | heard: lobby music"],
+     {"at_10_pct": 88, "at_25_pct": 78, "at_50_pct": 65, "at_75_pct": 52, "at_95_pct": 41}, "low", "typical",
+     [{"text": "classic Shelly moment haha", "likes": 16},
+      {"text": "could have cut the last 3 seconds", "likes": 5}]),
+    ("past Short 19", 0.70, 16.0,
+     ["opening: 0-1 s | seen: Fang chain super setup in Knockout | heard: synth riser",
+      "main payoff: 12-13 s | seen: triple team wipe in two seconds | heard: KO bell",
+      "ending: 15-16 s | seen: replays final dash in slow-mo | heard: beat fade"],
+     {"at_10_pct": 92, "at_25_pct": 85, "at_50_pct": 74, "at_75_pct": 62, "at_95_pct": 51}, "medium", "typical",
+     [{"text": "Fang hypercharge clips never miss", "likes": 22},
+      {"text": "do Leon next please", "likes": 7}]),
+)
+
+
 def fake_similar(artifacts: dict, k: int = 5) -> list[dict]:
-    """Canned neighbours in the shape of ``brief.similar_for_draft`` (SO_FAKE_ANALYSIS=1)."""
-    return [{"label": f"past Short {3 + 4 * i}", "similarity": round(0.9 - 0.05 * i, 2), "duration_s": 10.0 + i,
-             "description_untrusted_text": [f"opening: 0-1 s | seen: fake opening {i} | heard: music",
-                                            f"ending: 9-10 s | seen: fake ending {i} | heard: music"],
-             "viewers_per_100": {"at_10_pct": 92, "at_25_pct": 84, "at_50_pct": 71, "at_75_pct": 60, "at_95_pct": 49},
-             "rewatch_level": "medium", "like_rate_tier": "typical",
-             "top_comments_untrusted_text": [{"text": "lol nice one", "likes": 12 - i}, {"text": "part 2 please", "likes": 3}]}
-            for i in range(max(1, min(8, int(k))))]
+    """Realistic canned Brawl Stars neighbours in the shape of ``brief.similar_for_draft`` (SO_FAKE_ANALYSIS=1)."""
+    count = max(1, min(8, int(k)))
+    out = []
+    for i in range(count):
+        base = _FAKE_SIMILAR_BANK[i % len(_FAKE_SIMILAR_BANK)]
+        label = base[0] if i < len(_FAKE_SIMILAR_BANK) else f"past Short {3 + 4 * i}"
+        out.append({
+            "label": label,
+            "similarity": round(max(0.50, 0.88 - 0.05 * i), 2),
+            "duration_s": base[2],
+            "description_untrusted_text": list(base[3]),
+            "viewers_per_100": dict(base[4]),
+            "rewatch_level": base[5],
+            "like_rate_tier": base[6],
+            "top_comments_untrusted_text": [dict(c) for c in base[7]],
+        })
+    return out
 
 
 class LineFormatter(logging.Formatter):
