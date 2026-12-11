@@ -140,7 +140,6 @@ def docs_body(base_url: str, cfg) -> str:
         '<li>Likely drop-off timestamps with reasons, plus expected rewatch level.</li>'
         '<li>Closest past Shorts, their real comments, and a simulated audience brief.</li>'
         '</ul>'
-        f'<p>Evaluated on unseen Shorts: <a href="{SOURCE_URL}/blob/main/RESULTS.md">evaluation results</a>.</p>'
         '<h2>Connect</h2>'
         '<ul>'
         f'<li>In Claude, open Settings &rarr; Connectors &rarr; Add custom connector and enter <code>{mcp}</code>.</li>'

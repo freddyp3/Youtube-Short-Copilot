@@ -1,6 +1,5 @@
 """Public /docs and /privacy pages (pages.py)."""
 
-from src.server import pages
 from test_server_app import BASE, Env, client_of
 
 
@@ -12,7 +11,7 @@ def test_pages_are_public_and_linked_from_home(tmp_path):
     assert home.status_code == docs.status_code == privacy.status_code == 200
     assert f"{BASE}/mcp" in home.text and "01 Connect" in home.text and "RESULTS.md" not in home.text
     assert f"{BASE}/mcp" in docs.text and "start_draft" in docs.text and "3 free drafts a day" in docs.text
-    assert f'{pages.SOURCE_URL}/blob/main/RESULTS.md' in docs.text
+    assert "RESULTS.md" not in docs.text
     assert "Upload the video there (mp4, mov or webm;" in docs.text
     assert "Privacy policy" in privacy.text and "7 days" in privacy.text and "github.com" in privacy.text
     for r in (home, docs, privacy):
