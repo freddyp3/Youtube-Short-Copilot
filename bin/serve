@@ -18,7 +18,7 @@ PORT_DEFAULT=8765
 mkdir -p "$RUN" && chmod 700 data/server "$RUN" 2>/dev/null
 
 if [ -f .env ]; then
-  while IFS= read -r line; do
+  while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       SO_*=*)
         value="${line#*=}"; value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
@@ -88,13 +88,20 @@ start() {
     nohup ./venv/bin/python -m src.server.app >> "$RUN/server.log" 2>&1 &
   echo $! > "$RUN/server.pid"
   nohup caffeinate -i -w "$(cat "$RUN/server.pid")" >/dev/null 2>&1 &     # no idle sleep while the server runs
+  ready=0
   for _ in $(seq 240); do
-    curl -s -o /dev/null -m 2 "http://127.0.0.1:$PORT/icon.png" && break
+    if curl -s -o /dev/null -m 2 "http://127.0.0.1:$PORT/icon.png"; then
+      ready=1
+      break
+    fi
     if ! alive server; then
       echo "the server did not start:"; tail -5 "$RUN/server.log"; stop_one tunnel; rm -f "$RUN/server.pid"; return 1
     fi
     sleep 0.25
   done
+  if [ "$ready" -ne 1 ]; then
+    echo "the server did not become ready in time; see $RUN/server.log"; stop_one server; stop_one tunnel; return 1
+  fi
   status
   [ -z "${SO_TUNNEL_NAME:-}" ] && echo "this address is temporary: it changes the next time you start"
   return 0

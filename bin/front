@@ -29,7 +29,11 @@ case "${1:-}" in
   status)
     remote 'systemctl is-active so-front so-tunnel | paste -sd" " -; sudo journalctl -u so-front -n 200 --no-pager -o cat | grep listening | tail -1; free -m | sed -n 2p'
     ;;
-  logs) remote 'sudo journalctl -u so-front -n '"${2:-40}"' --no-pager -o cat' ;;
+  logs)
+    lines="${2:-40}"
+    case "$lines" in ''|*[!0-9]*) echo "bad line count" >&2; exit 2 ;; esac
+    remote 'sudo journalctl -u so-front -n '"$lines"' --no-pager -o cat'
+    ;;
   users) shift; remote "cd /opt/so/app && sudo -u so env SO_DATA_DIR=/var/lib/so /opt/so/venv/bin/python -m src.server.users --db /var/lib/so/server.sqlite3 $(printf '%q ' "$@")" ;;
   ssh) gcloud --project "$PROJECT" compute ssh "$VM" --zone "$ZONE" --tunnel-through-iap ;;
   *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

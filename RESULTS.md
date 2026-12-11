@@ -56,6 +56,7 @@ Two other results line up with the literature:
 | How well the middle holds (25-75 %) | Gemini | 0.56 | 0.63 |
 | How well the ending holds (75-95 %) | Random forest on structure features | 0.48 | 0.60 |
 | How well the opening holds (0-25 %) | Random forest | not tested | 0.56 |
+| Expected rewatch level | Gemini reading the description with similar examples (≥ 0.75) | 0.43 | 0.27 |
 
 All pass their pre-registered test on set 2 (p ≤ 0.0005 after correction).
 
@@ -78,8 +79,9 @@ follows from it.
 - **Failures are kept.** When a model failed, the target was changed and the failure recorded, instead of
   searching for a setting that happened to pass.
 
-The result is four predictions that pass a pre-registered test on videos the system had never seen, from a
-dataset a few hundred times smaller than those used in published work on the same problem.
+The result is five predictions that pass a pre-registered test on videos the system had never seen, from a
+dataset a few hundred times smaller than those used in published work on the same problem. Expected rewatch
+level is the weakest of the five (0.27 on held-out set 2, still passing after Holm correction).
 
 ## What did not work
 

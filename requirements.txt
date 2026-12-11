@@ -16,3 +16,7 @@ sentence-transformers==6.2.0
 mcp==2.3.0
 uvicorn==0.54.0
 python-multipart==0.0.33
+numpy==2.5.3
+starlette==1.10.0
+anyio==4.15.1
+httpx==0.28.1

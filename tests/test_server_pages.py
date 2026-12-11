@@ -1,5 +1,6 @@
 """Public /docs and /privacy pages (pages.py)."""
 
+from src.server import pages
 from test_server_app import BASE, Env, client_of
 
 
@@ -10,9 +11,17 @@ def test_pages_are_public_and_linked_from_home(tmp_path):
         docs, privacy = c.get("/docs"), c.get("/privacy")
     assert docs.status_code == privacy.status_code == 200
     assert f"{BASE}/mcp" in docs.text and "start_draft" in docs.text and "3 free drafts a day" in docs.text
+    assert f'{pages.SOURCE_URL}/blob/main/RESULTS.md' in docs.text
+    assert "Upload the video there (mp4, mov or webm;" in docs.text
     assert "Privacy policy" in privacy.text and "7 days" in privacy.text and "github.com" in privacy.text
     for r in (docs, privacy):
         assert r.headers["x-frame-options"] == "DENY" and "script" not in r.headers["content-security-policy"]
+
+
+def test_docs_formats_allowed_containers(tmp_path):
+    for containers, expected in [(("mp4",), "(mp4;"), (("mp4", "mov"), "(mp4 or mov;")]:
+        with client_of(Env(tmp_path, cfg={"ALLOWED_CONTAINERS": containers})) as c:
+            assert expected in c.get("/docs").text
 
 
 def test_contact_email_is_shown_escaped(tmp_path):

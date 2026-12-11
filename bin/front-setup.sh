@@ -2,6 +2,8 @@
 # Runs on the front machine as root (bin/front deploy calls it): installs what the front needs and (re)starts it.
 # Idempotent. The machine has no IPv4 address, so everything is fetched over IPv6.
 set -euo pipefail
+cleanup() { rm -rf /tmp/front /tmp/front.tgz /tmp/front.env /tmp/front_tunnel.json; }
+trap cleanup EXIT
 export DEBIAN_FRONTEND=noninteractive
 SRC=/tmp/front
 

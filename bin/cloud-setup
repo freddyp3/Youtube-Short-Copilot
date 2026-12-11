@@ -24,8 +24,10 @@ echo "project $PROJECT ($NUMBER), region $REGION"
 
 have g storage buckets describe "gs://$BUCKET" || g storage buckets create "gs://$BUCKET" --location "$REGION" \
   --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0
-printf '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1}}]}' > /tmp/so_lifecycle.json
-g storage buckets update "gs://$BUCKET" --lifecycle-file=/tmp/so_lifecycle.json >/dev/null
+lifecycle="$(mktemp)"
+trap 'rm -f "$lifecycle"' EXIT
+printf '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1}}]}' > "$lifecycle"
+g storage buckets update "gs://$BUCKET" --lifecycle-file="$lifecycle" >/dev/null
 echo "bucket gs://$BUCKET (objects deleted after 1 day)"
 
 have g artifacts repositories describe "$REPO" --location "$REGION" || g artifacts repositories create "$REPO" \

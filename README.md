@@ -6,10 +6,6 @@ You give Claude a draft YouTube Short. Claude calls this project's tools and wri
 opening, middle and ending are expected to hold viewers, where they are most likely to leave, what to change,
 and how the audience is likely to react.
 
-<!-- demo video here -->
-
-![YouTube Shorts AI Optimizer architecture](https://github.com/freddyp3/short-optimizer/raw/main/docs/architecture.png)
-
 I built and use this for my own Brawl Stars channel ([@alfie369k](https://www.youtube.com/@alfie369k/shorts)).
 
 Channel stats:
@@ -107,7 +103,11 @@ before any paid call, and deleted after analysis; access is by per-user token wi
 - `src/models/`: training, cross-validation, the held-out protocol
 - `src/tools/predict_retention/`, `src/tools/audience/`: the tools' logic
 - `src/server/`: MCP server, upload page, auth, quotas
+- `src/cloud/`: optional Cloud Run review job
+- `src/evals/`: hook test and prompt-injection eval
+- `bin/`: local, front, and cloud scripts
 - `docs/architecture.html`: the interactive diagram
+- [BACKLOG.md](BACKLOG.md): parked ideas (title/thumbnail CTR, etc.)
 
 It is trained on my channel only. If you want to run it on your own channel's data, I can see it working without
 changing much: export your channel, re-run the feature extraction and refit the models. I have not tested that.

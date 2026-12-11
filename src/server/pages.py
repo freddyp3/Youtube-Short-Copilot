@@ -31,8 +31,18 @@ def _contact(email: str | None) -> str:
     return f'open an issue at <a href="{SOURCE_URL}/issues">{SOURCE_URL}/issues</a>'
 
 
+def _format_containers(containers: tuple[str, ...] | list[str]) -> str:
+    items = [html.escape(str(c)) for c in containers]
+    if len(items) <= 1:
+        return items[0] if items else ""
+    if len(items) == 2:
+        return f"{items[0]} or {items[1]}"
+    return f"{', '.join(items[:-1])} or {items[-1]}"
+
+
 def docs_body(base_url: str, cfg) -> str:
     mcp = html.escape(base_url.rstrip("/") + "/mcp")
+    containers = _format_containers(cfg.ALLOWED_CONTAINERS)
     return f"""
 <h1>YouTube Short Copilot</h1>
 <p class="meta">A connector for Claude that checks a draft Brawl Stars YouTube Short before you post it.</p>
@@ -48,7 +58,7 @@ retention is known, and Claude then writes a publish plan from the results:</p>
 <li>a short brief on the likely audience reaction (Claude's own reading, labelled as simulated).</li>
 </ul>
 <p>The predictions were checked on Shorts the models never saw during development. They are useful signals, not
-guarantees: see the project's README for the numbers.</p>
+guarantees: see the <a href="{SOURCE_URL}/blob/main/RESULTS.md">evaluation results</a> for the numbers.</p>
 
 <h2>How to connect</h2>
 <ul>
@@ -59,7 +69,7 @@ guarantees: see the project's README for the numbers.</p>
 
 <h2>Using it</h2>
 <ul>
-<li>Claude gives you a one-time upload link. Upload the video there (mp4, mov or webm; {cfg.MIN_DURATION_S:g} to
+<li>Claude gives you a one-time upload link. Upload the video there ({containers}; {cfg.MIN_DURATION_S:g} to
 {cfg.MAX_DURATION_S:g} seconds; vertical or square; up to {cfg.MAX_UPLOAD_BYTES // (1024 * 1024)} MB). The link works
 once and for {cfg.UPLOAD_TTL_S // 60} minutes.</li>
 <li>Tell Claude when the upload is done. The analysis usually takes one to two minutes.</li>
