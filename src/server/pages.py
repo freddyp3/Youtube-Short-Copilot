@@ -30,10 +30,16 @@ ICON_LINKS = (
 )
 
 ICON_COPY = (
-    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    '<svg class="ic-copy" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
     '<rect x="9" y="9" width="11" height="11" rx="2"/>'
     '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
+)
+
+ICON_CHECK = (
+    '<svg class="ic-done" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M5 13l4 4L19 7"/></svg>'
 )
 
 COPY_JS = (
@@ -41,9 +47,8 @@ COPY_JS = (
     b"var b=e.target&&e.target.closest?e.target.closest('[data-copy]'):null;"
     b"if(!b)return;"
     b"var t=b.getAttribute('data-copy');if(!t)return;"
-    b"var l=b.querySelector('span');"
-    b"function ok(){if(l)l.textContent='Copied';b.classList.add('copied');"
-    b"clearTimeout(b._t);b._t=setTimeout(function(){if(l)l.textContent='Copy';b.classList.remove('copied');},1600);}"
+    b"function ok(){b.classList.add('copied');b.title='Copied';"
+    b"clearTimeout(b._t);b._t=setTimeout(function(){b.classList.remove('copied');b.title='Copy';},1600);}"
     b"if(navigator.clipboard&&navigator.clipboard.writeText){"
     b"navigator.clipboard.writeText(t).then(ok,function(){fallback();});return;}"
     b"function fallback(){var a=document.createElement('textarea');a.value=t;"
@@ -106,8 +111,8 @@ def home_body(base_url: str, cfg) -> str:
         '<p class="lede">Catch slow openings, dead endings, and likely viewer reactions in Claude.</p>'
         '<div class="mcp-strip">'
         f'<span class="mcp-url mono">{mcp}</span>'
-        f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL">'
-        f'{ICON_COPY}<span>Copy</span></button>'
+        f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL" title="Copy">'
+        f'{ICON_COPY}{ICON_CHECK}</button>'
         '</div>'
         '<p class="ed-note">Claude &rarr; Settings &rarr; Connectors &middot; <a href="/docs">Setup guide</a></p>'
         '</div>'
