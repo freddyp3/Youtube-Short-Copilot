@@ -149,14 +149,13 @@ sound and timing, a line that invites comments. Keep every idea a small change t
 concept, same length or shorter. Do not propose a different video, new footage the user does not have, or a \
 different topic. Do not use general YouTube advice or anything from your own knowledge here; if the tool results \
 support fewer than three ideas, give fewer, and if they support none, say that the similar Shorts offered nothing \
-to borrow. Say in one short line that these are ideas from this channel's history, not tested predictions.
+to borrow.
 - "Rewatch": one line, marked as experimental.
 - "Similar past Shorts": two or three of the closest, with how they held viewers and one real comment each; say \
 so plainly when the matches are loose.
 - "Audience reaction": the three labelled parts from writing_rules, with simulated comments and the suggested \
 pinned-comment prompt clearly marked.
-- "How sure is this": one or two lines on how strong the evidence is, taken from the evidence grades. Never present a verdict as a \
-precise forecast, never invent numbers, and do not show internal field names or raw JSON.
+Never present a verdict as a precise forecast, never invent numbers, and do not show internal field names or raw JSON.
 Phrase every fix and idea as a change to the video's structure, not to what happens in the game: say \
 "add a payoff around 0:08" or "show the stake in the first second", not which character should do what. Name the \
 kind of moment and the time; leave the content to the creator.
@@ -713,8 +712,16 @@ STYLE = (
     ".ed-main.home-main{flex:1;display:flex;flex-direction:column;justify-content:center;padding-top:24px}"
     ".home-split{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}"
     ".home-title{font-size:36px;line-height:1.12;letter-spacing:-.028em;margin:0}"
-    ".mcp-strip{margin-top:24px;display:flex;align-items:center;height:40px;padding:0 12px;border-radius:6px;"
-    "border:1px solid var(--line-strong);background:var(--surface);font-size:13px;color:var(--ink);overflow-x:auto}"
+    ".mcp-strip{margin-top:24px;display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;"
+    "padding:0 6px 0 12px;border-radius:6px;border:1px solid var(--line-strong);background:var(--surface);"
+    "font-size:13px;color:var(--ink)}"
+    ".mcp-url{overflow-x:auto;white-space:nowrap;min-width:0}"
+    ".copy-btn{appearance:none;flex-shrink:0;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:4px;"
+    "background:var(--surface-hover);color:var(--ink-2);font:inherit;font-size:12px;font-weight:500;display:inline-flex;"
+    "align-items:center;gap:5px;cursor:pointer;transition:background-color .15s,color .15s,border-color .15s}"
+    ".copy-btn:hover{background:#e7eaf1;color:var(--ink);border-color:var(--line-strong)}"
+    ".copy-btn.copied{color:var(--good);border-color:rgba(21,128,61,.3);background:#f0fdf4}"
+    ".copy-btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}"
     ".ed-note{margin:8px 0 0;font-size:12.5px;color:var(--muted)}"
     ".ed-note a{color:var(--brand-ink);text-decoration:underline;text-underline-offset:3px}"
     ".rep-rows{margin-top:10px;border-top:1px solid var(--line)}"
@@ -1414,7 +1421,24 @@ def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[
         info.route, info.outcome = "/", "home"
         return pages.home_response(base_url, cfg, STYLE, SECURITY_HEADERS)
 
-    return [Route("/", home, methods=["GET"]), *(route(path, name, mime) for path, (name, mime) in ICON_FILES.items())]
+    async def copy_js(request: Request) -> Response:
+        info: RequestInfo = request.scope["so"]
+        info.route, info.outcome = "/copy.js", "asset"
+        return Response(
+            pages.COPY_JS,
+            media_type="text/javascript; charset=utf-8",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "public, max-age=86400",
+                "Cross-Origin-Resource-Policy": "same-origin",
+            },
+        )
+
+    return [
+        Route("/", home, methods=["GET"]),
+        Route("/copy.js", copy_js, methods=["GET"]),
+        *(route(path, name, mime) for path, (name, mime) in ICON_FILES.items()),
+    ]
 
 
 class Body:

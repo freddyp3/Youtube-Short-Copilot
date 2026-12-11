@@ -764,10 +764,12 @@ def test_instructions_keep_ideas_grounded_in_tool_results_and_close_to_the_draft
         from src.server import app as _app
         text = " ".join(_app.INSTRUCTIONS.split())
     for phrase in ("each one grounded in a tool result", "same footage, same concept", "Do not use general YouTube advice",
-                   "give fewer", "do not add fixes of your own", "not tested predictions",
+                   "give fewer", "do not add fixes of your own",
+                   "Never present a verdict as a precise forecast",
                    "change to the video's structure", "leave the content to the creator",
                    "Retention curve", "Ready to post"):
         assert phrase in text, phrase
+    assert "not tested predictions" not in text and "How sure is this" not in text
 
 
 def test_the_connector_icon_is_public_and_named_in_the_server_info(env):
@@ -780,8 +782,11 @@ def test_the_connector_icon_is_public_and_named_in_the_server_info(env):
         assert c.get("/icon.png").content.startswith(b"\x89PNG") and b"#f97316" in c.get("/icon.svg").content
         assert c.post("/icon.png").status_code == 405 and c.get("/assets/icon.png").status_code == 404
         home = c.get("/")
-        assert home.status_code == 200 and 'rel="icon" href="/favicon.ico"' in home.text and "<script" not in home.text
-        assert "img-src 'self'" in home.headers["content-security-policy"] and home.headers["x-frame-options"] == "DENY"
+        assert home.status_code == 200 and 'rel="icon" href="/favicon.ico"' in home.text
+        assert home.text.count("<script") == 1 and '<script src="/copy.js" defer></script>' in home.text
+        assert "img-src 'self'" in home.headers["content-security-policy"]
+        assert "script-src 'self'" in home.headers["content-security-policy"]
+        assert home.headers["x-frame-options"] == "DENY"
     icons = A.build_mcp(env.state).icons
     assert [i.src for i in icons] == [f"{BASE}/icon.png", f"{BASE}/icon.svg"]
 

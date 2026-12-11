@@ -29,6 +29,29 @@ ICON_LINKS = (
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
 )
 
+ICON_COPY = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<rect x="9" y="9" width="11" height="11" rx="2"/>'
+    '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
+)
+
+COPY_JS = (
+    b"document.addEventListener('click',function(e){"
+    b"var b=e.target&&e.target.closest?e.target.closest('[data-copy]'):null;"
+    b"if(!b)return;"
+    b"var t=b.getAttribute('data-copy');if(!t)return;"
+    b"var l=b.querySelector('span');"
+    b"function ok(){if(l)l.textContent='Copied';b.classList.add('copied');"
+    b"clearTimeout(b._t);b._t=setTimeout(function(){if(l)l.textContent='Copy';b.classList.remove('copied');},1600);}"
+    b"if(navigator.clipboard&&navigator.clipboard.writeText){"
+    b"navigator.clipboard.writeText(t).then(ok,function(){fallback();});return;}"
+    b"function fallback(){var a=document.createElement('textarea');a.value=t;"
+    b"a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';"
+    b"document.body.appendChild(a);a.select();try{if(document.execCommand('copy'))ok();}finally{a.remove();}}"
+    b"fallback();});"
+)
+
 EXTRA_STYLE = ""
 
 
@@ -48,7 +71,8 @@ def _format_containers(containers: tuple[str, ...] | list[str]) -> str:
     return f"{', '.join(items[:-1])} or {items[-1]}"
 
 
-def editorial_page(title: str, active: str, main_html: str, style: str, *, home_mode: bool = False) -> str:
+def editorial_page(title: str, active: str, main_html: str, style: str, *,
+                   home_mode: bool = False, extra_body: str = "") -> str:
     """Shared light-only open-canvas wrapper for ``/``, ``/docs``, and ``/privacy``."""
     def nav_link(href: str, label: str, key: str) -> str:
         cls = ' class="active"' if active == key else ""
@@ -68,7 +92,7 @@ def editorial_page(title: str, active: str, main_html: str, style: str, *, home_
         f'<a href="{SOURCE_URL}">GitHub</a>'
         '</nav></header>'
         f'<main class="{cls}">{main_html}</main>'
-        '</div></body></html>'
+        f'</div>{extra_body}</body></html>'
     )
 
 
@@ -79,8 +103,12 @@ def home_body(base_url: str, cfg) -> str:
         '<div class="home-split">'
         '<div>'
         '<h1 class="home-title">Check your Short before you post</h1>'
-        '<p class="lede">Retention curve, drop-off timestamps, and viewer comments in Claude.</p>'
-        f'<div class="mcp-strip mono">{mcp}</div>'
+        '<p class="lede">Catch slow openings, dead endings, and likely viewer reactions in Claude.</p>'
+        '<div class="mcp-strip">'
+        f'<span class="mcp-url mono">{mcp}</span>'
+        f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL">'
+        f'{ICON_COPY}<span>Copy</span></button>'
+        '</div>'
         '<p class="ed-note">Claude &rarr; Settings &rarr; Connectors &middot; <a href="/docs">Setup guide</a></p>'
         '</div>'
         '<section aria-label="Sample output">'
@@ -115,15 +143,22 @@ def home_body(base_url: str, cfg) -> str:
 
 
 def home_response(base_url: str, cfg, style: str, security_headers: dict) -> Response:
-    """HTTP response for ``GET /`` with icon links and hardened CSP."""
-    body = editorial_page("YouTube Short Copilot", "home", home_body(base_url, cfg), style, home_mode=True)
-    return _html_response(body, security_headers)
+    """HTTP response for ``GET /`` with icon links, external ``/copy.js``, and hardened CSP."""
+    body = editorial_page(
+        "YouTube Short Copilot",
+        "home",
+        home_body(base_url, cfg),
+        style,
+        home_mode=True,
+        extra_body='<script src="/copy.js" defer></script>',
+    )
+    return _html_response(body, security_headers, script_src="'self'")
 
 
-def _html_response(body: str, security_headers: dict) -> Response:
+def _html_response(body: str, security_headers: dict, *, script_src: str | None = None) -> Response:
     headers = {**security_headers, "Cache-Control": "public, max-age=3600"}
-    headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
-        "default-src 'none'", "default-src 'none'; img-src 'self'")
+    csp = "default-src 'none'; img-src 'self'" + (f"; script-src {script_src}" if script_src else "")
+    headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("default-src 'none'", csp)
     return Response(body, media_type="text/html; charset=utf-8", headers=headers)
 
 
