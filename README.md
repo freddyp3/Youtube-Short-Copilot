@@ -109,5 +109,4 @@ before any paid call, and deleted after analysis; access is by per-user token wi
 - `docs/architecture.html`: the interactive diagram
 - [BACKLOG.md](BACKLOG.md): parked ideas (title/thumbnail CTR, etc.)
 
-It is trained on my channel only. If you want to run it on your own channel's data, I can see it working without
-changing much: export your channel, re-run the feature extraction and refit the models. I have not tested that.
+It's trained on my channel's data, though the pipeline is set up so you can swap in your own export, re-extract features, and refit the models.
