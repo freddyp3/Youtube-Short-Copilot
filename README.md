@@ -18,7 +18,10 @@ Used by creators in communities I'm active in, like the [Official Supercell Crea
 
 ## How it works
 
-![Architecture: the creator asks Claude, Claude calls the MCP server, features are extracted by Gemini and code, then retention prediction and audience reaction return to Claude, which writes the publish plan](docs/architecture.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+  <img alt="Architecture: the creator asks Claude, Claude calls the MCP server, Gemini and FFmpeg extract features, then retention prediction and audience reaction feed the publish plan that Claude writes for the creator" src="docs/architecture.png">
+</picture>
 
 1. **Connect.** The project runs as an MCP server; in Claude it is added once as a custom connector.
 2. **Upload.** Claude hands out a one-time upload link, because chatbots do not pass video files to tools.
@@ -106,7 +109,7 @@ before any paid call, and deleted after analysis; access is by per-user token wi
 - `src/cloud/`: optional Cloud Run review job
 - `src/evals/`: hook test and prompt-injection eval
 - `bin/`: local, front, and cloud scripts
-- `docs/architecture.html`: the interactive diagram
+- `docs/architecture.html`: the interactive diagram, built from `docs/architecture.diagram.js`
 - [BACKLOG.md](BACKLOG.md): parked ideas (title/thumbnail CTR, etc.)
 
 It's trained on my channel's data, though the pipeline is set up so you can swap in your own export, re-extract features, and refit the models.
