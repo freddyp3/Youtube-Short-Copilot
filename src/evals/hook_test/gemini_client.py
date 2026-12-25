@@ -50,9 +50,9 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def nominal_cost(model: str, prompt_tokens: int, output_tokens: int) -> float:
-    """Paid-equivalent USD for one call."""
-    pin, pout = C.PRICES_USD_PER_M.get(model, (0.0, 0.0))
+def nominal_cost(model: str, prompt_tokens: int, output_tokens: int, day: str | None = None) -> float:
+    """Paid-equivalent USD for one call at the prices of ``day`` (ISO date, default today in UTC)."""
+    pin, pout = C.prices(model, day)
     return prompt_tokens * pin / 1e6 + output_tokens * pout / 1e6
 
 

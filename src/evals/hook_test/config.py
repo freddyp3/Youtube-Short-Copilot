@@ -40,6 +40,7 @@ BALANCED_SPLITS = ("dev", "gate", "heldout")
 
 # --- Phase 4-8: Gemini runner / scoring (sections 4, 7, 8) -------------------
 import os as _os
+from datetime import datetime as _datetime, timezone as _timezone
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 MODELS = ("gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-4-argon")
@@ -49,7 +50,22 @@ PRICES_USD_PER_M = {
     "gemini-3.8-flash": (0.75, 3.75),
     "gemini-3.1-pro-preview": (2.0, 12.0),
     "gemini-4-argon": (2.0, 10.0),
+    "gemini-4-carbon": (4.0, 20.0),
 }
+# Announced price changes: model -> (first UTC day, new prices). Source: ai.google.dev/gemini-api/docs/pricing,
+# read 2026-12-24. Spend caps count with these, so a missed change would let real spend pass the caps.
+PRICE_CHANGES = {"gemini-3.8-flash": ("2027-01-01", (1.50, 7.50)),
+                 # launch price ended 2026-11-30 (Google's changelog); since 2026-12-15 calls to it go to gemini-4-carbon
+                 "gemini-4-argon": ("2026-12-01", (4.00, 20.00))}
+
+
+def prices(model: str, day: str | None = None) -> tuple[float, float]:
+    """(input, output) USD per million tokens on ``day`` (ISO date, default today in UTC); (0, 0) if unknown."""
+    day = day or _datetime.now(_timezone.utc).date().isoformat()
+    start, new = PRICE_CHANGES.get(model, (None, None))
+    return new if start is not None and day >= start else PRICES_USD_PER_M.get(model, (0.0, 0.0))
+
+
 # Verified against google-genai 2.32.0 source (types.py): per-video fps goes on
 # the Part as `video_metadata=types.VideoMetadata(fps=...)`; media resolution is
 # also per-Part: `media_resolution=types.PartMediaResolution(level=...)` with

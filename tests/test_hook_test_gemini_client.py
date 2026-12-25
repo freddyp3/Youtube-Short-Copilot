@@ -254,7 +254,8 @@ class TestAnalyze:
 
 class TestHelpers:
     def test_cost_math(self):
-        assert nominal_cost("gemini-3.8-flash", 1_000_000, 1_000_000) == pytest.approx(4.5)
+        assert nominal_cost("gemini-3.8-flash", 1_000_000, 1_000_000, "2026-12-31") == pytest.approx(4.5)
+        assert nominal_cost("gemini-3.8-flash", 1_000_000, 1_000_000, "2027-01-01") == pytest.approx(9.0)
         assert estimate_call_cost("gemini-3.8-flash", 21.0) > 0
 
     def test_streaming_sha256_file(self, tmp_path):
