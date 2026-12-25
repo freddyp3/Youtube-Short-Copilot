@@ -286,7 +286,7 @@ def test_get_retention_waits_for_a_running_analysis(env):
     draft = env.processing()
     env.on_sleep = lambda n: env.finish(draft) if n == 3 else None
     r = tools.get_retention(env.ctx(), draft.id)
-    assert r["status"] == "done" and env.sleeps == [1.0, 1.0, 1.0]
+    assert r["status"] == "done" and env.sleeps == [tools.POLL_S] * 3
 
 
 def test_get_retention_answers_processing_after_the_wait(env):
@@ -312,7 +312,7 @@ def test_get_retention_does_not_wait_for_an_upload_that_has_not_started(env):
     assert (r["status"], r["message"]) == ("waiting_for_upload", tools.MSG_WAITING) and env.sleeps == []
     env.store.claim_upload(draft.upload_id)
     r = tools.get_retention(env.ctx(), draft.id, 2)
-    assert (r["status"], r["message"]) == ("waiting_for_upload", tools.MSG_UPLOADING) and len(env.sleeps) == 2
+    assert (r["status"], r["message"]) == ("waiting_for_upload", tools.MSG_UPLOADING) and sum(env.sleeps) == pytest.approx(2)
 
 
 def test_get_retention_reports_a_failure_that_happens_while_waiting(env):

@@ -5,6 +5,7 @@
 #   bin/serve stop      stop both
 #   bin/serve status    what is running, and the connector address
 #   bin/serve logs      follow the server log
+#   bin/serve traces    where the time of tool calls and reviews went (OpenTelemetry)
 #
 # Settings are read from .env (lines starting with SO_). Without any, a temporary Cloudflare address is used; it
 # changes on every start. For a fixed address on your own domain set both:
@@ -84,7 +85,7 @@ start() {
     fi
   fi
   echo "$base" > "$RUN/address"
-  SO_PUBLIC_BASE_URL="$base" SO_DATA_DIR="${SO_DATA_DIR:-data/server}" \
+  SO_PUBLIC_BASE_URL="$base" SO_DATA_DIR="${SO_DATA_DIR:-data/server}" SO_TRACE_FILE="${SO_TRACE_FILE-$RUN/traces.jsonl}" \
     nohup ./venv/bin/python -m src.server.app >> "$RUN/server.log" 2>&1 &
   echo $! > "$RUN/server.pid"
   nohup caffeinate -i -w "$(cat "$RUN/server.pid")" >/dev/null 2>&1 &     # no idle sleep while the server runs
@@ -111,6 +112,7 @@ case "${1:-}" in
   start) start ;;
   stop) stop_one server; stop_one tunnel; rm -f "$RUN/address" ;;
   status) status ;;
+  traces) ./venv/bin/python -m src.server.telemetry "${SO_TRACE_FILE:-$RUN/traces.jsonl}" ;;
   logs) tail -n 50 -f "$RUN/server.log" ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

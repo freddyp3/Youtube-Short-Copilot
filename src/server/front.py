@@ -21,6 +21,8 @@ import re
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
+from opentelemetry import propagate
+
 log = logging.getLogger("so.front")
 
 USER_HEADER = "x-so-user"
@@ -30,10 +32,31 @@ MSG_OFFLINE = ("YouTube Short Copilot is offline at the moment, so a draft canno
                "wrong with the user's access. Tell the user this plainly and suggest trying again later; do not retry "
                "in a loop.")
 ACCEPT = "application/json, text/event-stream"
+NOT_TWICE = frozenset({"start_draft", "add_trends"})          # these change something, so they are never sent again
+MAX_CONNECTIONS = 24
+
+
+def _connections():
+    """A session whose connections stay open between calls, so a tool call does not wait for a new TLS handshake."""
+    import requests
+    from http.cookiejar import DefaultCookiePolicy
+
+    s = requests.Session()
+    s.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=MAX_CONNECTIONS))
+    s.cookies.set_policy(DefaultCookiePolicy(allowed_domains=[]))       # shared by all users: nothing may stick to it
+    return s
+
+
+def _was_dropped(exc: Exception) -> bool:
+    """The kept connection was closed by the other side before it answered (not: nobody is there)."""
+    from requests.exceptions import ConnectionError as Lost
+    from urllib3.exceptions import ProtocolError
+
+    return isinstance(exc, Lost) and bool(exc.args) and isinstance(exc.args[0], ProtocolError)
 
 
 class Upstream:
-    """The home server as seen from the front. ``post(url, json=, headers=, timeout=)`` defaults to ``requests.post``."""
+    """The home server as seen from the front. ``post(url, json=, headers=, timeout=)`` replaces the kept connections."""
 
     def __init__(self, base_url: str, secret: str, post: Callable | None = None, timeout_s: float = TIMEOUT_S):
         parts = urlsplit(base_url)
@@ -48,18 +71,20 @@ class Upstream:
         if not secret or len(secret) < 32:
             raise ValueError("the proxy secret must have at least 32 characters")
         self.url, self._secret, self._post, self.timeout_s = base_url.rstrip("/") + "/mcp", secret, post, timeout_s
+        self._session = _connections() if post is None else None
 
     def call_content(self, user_id: str, name: str, arguments: dict) -> tuple[list[dict], bool, dict | None] | None:
         """The home server's answer as ``(content_blocks, is_error, structured)``, preserving text and image blocks and the
         data for the page in the chat, or None when unreachable or malformed."""
-        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+        params = {"name": name, "arguments": arguments}
+        propagate.inject(meta := {})                      # the home server's spans join the front's trace
+        if meta:
+            params["_meta"] = meta
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
         headers = {"Authorization": f"Bearer {self._secret}", USER_HEADER: user_id, "Accept": ACCEPT}
         try:
             if self._post is None:
-                import requests
-
-                r = requests.post(self.url, json=body, headers=headers,
-                                  timeout=(min(10.0, self.timeout_s), self.timeout_s), allow_redirects=False)
+                r = self._send(name, json=body, headers=headers, timeout=(min(10.0, self.timeout_s), self.timeout_s), allow_redirects=False)
             else:
                 r = self._post(self.url, json=body, headers=headers, timeout=self.timeout_s)
             if r.status_code != 200:
@@ -80,6 +105,14 @@ class Upstream:
         except Exception as exc:
             log.warning("upstream call failed for %s class=%s", name, type(exc).__name__)
             return None
+
+    def _send(self, name: str, **kw):
+        try:
+            return self._session.post(self.url, **kw)
+        except Exception as exc:
+            if name in NOT_TWICE or not _was_dropped(exc):
+                raise
+            return self._session.post(self.url, **kw)
 
     def call(self, user_id: str, name: str, arguments: dict) -> tuple[dict, bool] | None:
         """The home server's answer to one tool call as ``(result, is_error)``, or None when it cannot be reached

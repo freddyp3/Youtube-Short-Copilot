@@ -20,6 +20,7 @@ for the draft (temporary copy, upload cache, files in Gemini's store). ``predict
 from __future__ import annotations
 
 import argparse
+import contextvars
 import json
 import logging
 import os
@@ -35,6 +36,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from opentelemetry import trace
 
 from src.evals.hook_test import config as C
 from src.evals.hook_test.data import load_export
@@ -53,6 +55,8 @@ from src.tools.analyze_video.derive import derive_features
 from src.tools.analyze_video.measure import ff_env, ff_input, measure
 
 log = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
+UPLOAD_POLL_S = 1.0                      # how often to ask whether Gemini has the uploaded video ready
 SPLITS = ("train", "dev", "gate", "heldout")
 SETS = ("pilot", "validation", "gate", "heldout")
 SEGMENT_TARGET = {"early": "early_hold", "late": "late_hold"}
@@ -189,7 +193,7 @@ def extract(path: Path, blind_id: str, dur: float, version: str, client=None, up
 
     pf = E.PROMPTS_DIR / f"{version}.md"
     kw = {} if uploads_path is None else {"uploads_path": uploads_path}
-    return E.GeminiFeatureExtractor(client=client, model=C.DEFAULT_MODEL, version=version, **kw).analyze(
+    return E.GeminiFeatureExtractor(client=client, model=C.DEFAULT_MODEL, version=version, poll_sleep=UPLOAD_POLL_S, **kw).analyze(
         blind_id, path, render_prompt(pf.read_text(), dur), dur, fps=C.FPS, media_resolution=C.MEDIA_RESOLUTION,
         prompt_version=version, prompt_sha256=sha256_file(pf))
 
@@ -461,20 +465,24 @@ def _analyze(video_path: Path, client, on_cost, on_step, checkpoint=None, parall
 
     def once(stage: str, call, cost_of) -> dict:
         """The stage's record: the one an earlier attempt kept, or a fresh paid call (kept if it is valid)."""
-        rec = checkpoint.get(stage) if checkpoint is not None else None
-        if rec is None:
-            rec = call()
-            paid(cost_of(rec))
-            if checkpoint is not None and rec.get("status") == "ok":
-                checkpoint.put(stage, rec)
-        return rec
+        with tracer.start_as_current_span(stage, record_exception=False) as span:
+            rec = checkpoint.get(stage) if checkpoint is not None else None
+            span.set_attribute("so.kept", rec is not None)
+            if rec is None:
+                rec = call()
+                span.set_attribute("so.cost_usd", cost_of(rec))
+                paid(cost_of(rec))
+                if checkpoint is not None and rec.get("status") == "ok":
+                    checkpoint.put(stage, rec)
+            return rec
 
     def gather(jobs: list[tuple[str, Callable[[], dict]]]) -> dict[str, dict]:
         """Run independent calls, two at a time when ``parallel`` else one after another; results by key."""
         if not parallel or len(jobs) == 1:
             return {k: fn() for k, fn in jobs}
         with ThreadPoolExecutor(max_workers=len(jobs), thread_name_prefix="so-analyze") as ex:
-            return dict(zip((k for k, _ in jobs), ex.map(lambda job: job[1](), jobs)))
+            running = [ex.submit(contextvars.copy_context().run, fn) for _, fn in jobs]
+            return {k: f.result() for (k, _), f in zip(jobs, running)}
 
     step = on_step or (lambda name: None)
     step("measuring")
@@ -484,7 +492,8 @@ def _analyze(video_path: Path, client, on_cost, on_step, checkpoint=None, parall
         uploads = {v: Path(tmp) / f"uploads_{v}.json" for v in ("v2", "v3")}
         try:
             blind = blind_copy(video_path, Path(tmp))
-            code = measure(blind)
+            with tracer.start_as_current_span("measure"):
+                code = measure(blind)
             dur = float(code["duration_s"])
             step("describing")
 
@@ -503,7 +512,8 @@ def _analyze(video_path: Path, client, on_cost, on_step, checkpoint=None, parall
     v2, v3 = recs["v2"], recs["v3"]
     timeline, payoffs = v3["result"]["timeline"], v2["result"]["payoffs"]
     row = draft_row(v2, code, dur, st.lib.df.iloc[0])
-    e = draft_embedding(timeline)
+    with tracer.start_as_current_span("embedding"):
+        e = draft_embedding(timeline)
     lib = with_draft(st, row, timeline, payoffs, e)
     step("judging")
     judged = gather([(f"{variant}_{arm}", lambda variant=variant, arm=arm: once(
@@ -513,7 +523,8 @@ def _analyze(video_path: Path, client, on_cost, on_step, checkpoint=None, parall
     if a["status"] != "ok" or b["status"] != "ok":
         raise RuntimeError(f"judging failed: {a.get('invalid_reason')} / {b.get('invalid_reason')}")
     step("modelling")
-    result = build_result(st, lib, row, v2, a, b, dur, spent[0])
+    with tracer.start_as_current_span("modelling"):
+        result = build_result(st, lib, row, v2, a, b, dur, spent[0])
     result["similar_past_shorts_used"] = [library_label(st.lib.index_of(v)) for v in result["similar_past_shorts_used"]]
     artifacts = {"timeline": timeline, "payoffs": payoffs, "structure": structure_of(row),
                  "embedding": [float(x) for x in np.asarray(e).ravel()], "duration_s": dur}

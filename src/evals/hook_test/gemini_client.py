@@ -236,7 +236,7 @@ class GeminiHookTester:
                     "file_name": f.name, "uploaded_at": datetime.now(timezone.utc).timestamp(),
                     "sha256": sha}
                 self._write_uploads_locked()
-        for _ in range(120):  # ~10 min worst case at poll_sleep=5
+        for _ in range(int(600 / self.poll_sleep) if self.poll_sleep > 0 else 120):  # ~10 min worst case
             state = getattr(f, "state", None)
             if str(state).endswith("ACTIVE") or state == "ACTIVE":
                 return f

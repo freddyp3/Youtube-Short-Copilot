@@ -298,14 +298,19 @@ def envelope_stats(pcm: np.ndarray, sr: int, duration: float, p: MeasureParams) 
 
 # ----------------------------------------------------------------- one video
 
-def measure(path: Path, p: MeasureParams = DEFAULT_PARAMS) -> dict:
-    """All group-G features for one file. Audio features are None when there is no audio stream."""
+def measure(path: Path, p: MeasureParams = DEFAULT_PARAMS, workers: int = 2) -> dict:
+    """All group-G features for one file. Audio features are None when there is no audio stream. The ffmpeg passes do not depend on
+    each other; ``workers`` run at the same time."""
     path = Path(path)
     out: dict = {k: None for k in FEATURE_COLUMNS}
     out.update(probe(path))
     dur = out["duration_s"]
 
-    cuts = scene_cuts(path, p.scene_threshold)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        cuts, frames, opening = ex.submit(scene_cuts, path, p.scene_threshold), ex.submit(frames_gray, path, p), ex.submit(opening_frames, path, p)
+        audio = [ex.submit(audio_loudness, path), ex.submit(audio_silence, path, dur, p),
+                 ex.submit(lambda: envelope_stats(pcm_mono(path), 16000, dur, p))] if out["has_audio"] else []
+    cuts, frames = cuts.result(), frames.result()
     out.update({
         "n_cuts": len(cuts),
         "cuts_per_s": len(cuts) / dur if dur else None,
@@ -313,15 +318,12 @@ def measure(path: Path, p: MeasureParams = DEFAULT_PARAMS) -> dict:
         "cuts_last3s": sum(1 for t in cuts if t >= dur - p.edge_window_s),
     })
 
-    frames = frames_gray(path, p)
     out.update(motion_stats(frames, p))
-    out.update(opening_stats(opening_frames(path, p), p))
+    out.update(opening_stats(opening.result(), p))
     out.update(loop_proxies(frames))
 
-    if out["has_audio"]:
-        out.update(audio_loudness(path))
-        out.update(audio_silence(path, dur, p))
-        out.update(envelope_stats(pcm_mono(path), 16000, dur, p))
+    for part in audio:
+        out.update(part.result())
     return out
 
 
@@ -348,7 +350,7 @@ def run_batch(video_dir: Path, ids: list[str], out_csv: Path, workers: int = 4,
     rows, failures = [], {}
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = {ex.submit(measure, f, p): v for v, f in todo}
+        futs = {ex.submit(measure, f, p, 1): v for v, f in todo}
         for i, fut in enumerate(as_completed(futs), 1):
             vid = futs[fut]
             try:

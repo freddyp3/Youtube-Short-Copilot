@@ -126,6 +126,12 @@ Needs ffmpeg and a Gemini API key (`GEMINI_API_KEY_PAID`). The server needs the 
 fitted library under `data/`, which is not in the repository. Uploads are limited to 8-60 seconds, checked
 before any paid call, and deleted after analysis (small still pictures stay with the review for 7 days); access is by per-user token with daily limits and spend caps.
 
+## Tracing
+
+Tool calls and reviews are traced with OpenTelemetry. `bin/serve` writes the spans to `data/server/run/traces.jsonl`; `bin/serve traces`
+prints the times per step and the slowest trace. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to send them to a collector such as Jaeger. Spans
+hold names, times, outcomes and costs only: no ids, tokens, user text or error messages.
+
 ## Layout
 
 - `src/channel_export/`: OAuth export of the channel's own data

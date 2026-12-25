@@ -30,12 +30,15 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
+from opentelemetry import trace
+
 from src.server import config
 from src.server.media import Rejected
 from src.server.quota import BudgetExceeded, Quota
 from src.server.store import MSG_INTERRUPTED, PROCESSING, Draft, Store
 
 log = logging.getLogger("so.server.jobs")
+tracer = trace.get_tracer("so.server.jobs")
 
 MSG_BUDGET = "This draft cost more than allowed and was stopped."
 MSG_OWN_KEY = "Your Gemini key was rejected or is out of quota."
@@ -44,6 +47,7 @@ MSG_USER_BUSY = "Another draft of yours is still being analysed. Wait until it i
 MSG_SERVER_BUSY = "The server is busy with other drafts right now. Please try again in a minute."
 STARTING = "starting"
 TRENDS_WAIT_S = 180.0                    # the swarm starts without the web search after this long
+TRENDS_POLL_S = 0.25
 WARM_WAIT_S = 900.0
 KEY_ERROR_CODES = (401, 403, 429)
 KEY_ERROR_CLASSES = ("DailyQuotaExceeded", "PermissionDenied", "Unauthenticated", "ResourceExhausted")
@@ -145,7 +149,7 @@ class Trends:
                 return t["found"]
             if self.store.clock() - t["asked_at"] >= self.wait_s:
                 return []
-            self.sleep(1.0)
+            self.sleep(TRENDS_POLL_S)
         return []
 
 
@@ -256,6 +260,12 @@ class JobRunner:
 
     def _run(self, draft_id: str, token_id: str, path: Path, own_key: str | None, paid_by: str,
              video_sha256: str | None = None, already_spent: float = 0.0) -> None:
+        with tracer.start_as_current_span("review", record_exception=False) as span:         # a trace of its own: it outlives the upload request
+            outcome, spent = self._review(draft_id, token_id, path, own_key, paid_by, video_sha256, already_spent)
+            span.set_attributes({"so.outcome": outcome, "so.cost_usd": round(spent, 4), "so.paid_by": paid_by})
+
+    def _review(self, draft_id: str, token_id: str, path: Path, own_key: str | None, paid_by: str,
+                video_sha256: str | None, already_spent: float) -> tuple[str, float]:
         spent, outcome, analysed = [float(already_spent)], "failed", False
         spend_lock = threading.Lock()
         extra = {}
@@ -323,6 +333,7 @@ class JobRunner:
                     self.on_done(token_id, outcome, spent[0])
                 except Exception:
                     pass
+        return outcome, spent[0]
 
     def failed_charge(self, spent: float, paid_by: str) -> float:
         """What a draft whose analysis raised is settled at: for a server-paid draft at least the estimate, because

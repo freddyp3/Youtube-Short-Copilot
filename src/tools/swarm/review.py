@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import contextvars
 import json
 import logging
 import math
@@ -20,7 +21,10 @@ import os
 import subprocess
 import tempfile
 import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+
+from opentelemetry import trace
 
 from src.evals.hook_test import config as C
 from src.evals.hook_test.gemini_client import new_genai_client, nominal_cost
@@ -29,8 +33,10 @@ from src.tools.predict_retention import tool as T
 from src.tools.swarm import agents as A, curve, engine as E
 
 log = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
 K_SIMILAR = 5
 STEP = "simulated audience"
+JUDGING = T.STEPS[2]
 SEARCH_STEP = "waiting for the web search"
 FALLBACK_ERROR = "the simulated audience could not run"
 FILM_FRAMES, FILM_COLS, FILM_PER_S = 120, 10, 6.0
@@ -105,6 +111,46 @@ class Tap:
         self._seen(stage, value)
 
 
+class Material:
+    """What the critics watch: a copy of the draft without its metadata, uploaded to Gemini. ``prepare`` starts the upload in the
+    background, so it can run while the original analysis is still judging; ``part`` waits for it. Leaving the ``with`` block
+    deletes the copy and the upload, whatever happened."""
+
+    def __init__(self, video: Path, make_client):
+        self.video, self.make_client, self.client = video, make_client, None
+        self._pool, self._job = ThreadPoolExecutor(2, thread_name_prefix="so-material"), None
+
+    def __enter__(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="swarm_")
+        self.dir = Path(self._tmp.name)
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._pool.shutdown(wait=True)
+        try:
+            if self.client is not None:
+                T.delete_uploads(self.client, self.dir / "uploads.json")
+        finally:
+            self._tmp.cleanup()
+
+    def background(self, fn, *args) -> Future:
+        return self._pool.submit(contextvars.copy_context().run, fn, *args)
+
+    def prepare(self) -> None:
+        if self._job is None:
+            self._job = self.background(self._upload)
+
+    def _upload(self):
+        with tracer.start_as_current_span("swarm upload", record_exception=False):
+            self.client = self.make_client()
+            self.blind = T.blind_copy(self.video, self.dir)
+            return E.video_part(self.client, self.blind, self.dir / "uploads.json")
+
+    def part(self):
+        self.prepare()
+        return self._job.result()
+
+
 def add_swarm(result: dict, artifacts: dict, similar: list[dict], *, client, video_part, state=None, on_cost=None, on_step=None, checkpoint=None,
               max_usd: float = E.MAX_USD, **kw) -> dict:
     """Run the swarm and return a new result with ``swarm`` in it. ``state`` (the library) None leaves the curve as it is."""
@@ -138,7 +184,7 @@ def add_swarm(result: dict, artifacts: dict, similar: list[dict], *, client, vid
     return {**result, "swarm": json.loads(json.dumps(swarm, allow_nan=False))}
 
 
-def _swarm(video: Path, done: T.DraftAnalysis, client, on_cost, on_step, checkpoint, budget_usd: float, trends=None) -> tuple[dict, dict | None]:
+def _swarm(material: Material, done: T.DraftAnalysis, on_cost, on_step, checkpoint, budget_usd: float, trends=None) -> tuple[dict, dict | None]:
     """(the result with the swarm in it, the film)"""
     from src.tools.audience import brief
 
@@ -146,22 +192,21 @@ def _swarm(video: Path, done: T.DraftAnalysis, client, on_cost, on_step, checkpo
     limit = min(E.MAX_USD, budget_usd)
     if expected_cost(dur) > limit:
         return {**done.result, "swarm": {"status": "fallback", "reason": "the limit per draft leaves no room for it"}}, None
+    material.prepare()
     similar = brief.similar_for_draft(done.artifacts, K_SIMILAR)
     if trends is not None and on_step:
         on_step(SEARCH_STEP)
-    hot = trends.wait() if trends is not None else []
-    with _ONE, tempfile.TemporaryDirectory(prefix="swarm_") as tmp:
+    with tracer.start_as_current_span("wait for the web search"):
+        hot = trends.wait() if trends is not None else []
+    with _ONE:
         if on_step:
             on_step(STEP)
-        uploads = Path(tmp) / "uploads.json"
-        try:
-            blind = T.blind_copy(video, Path(tmp))
-            part = E.video_part(client, blind, uploads)
-            result = add_swarm(done.result, done.artifacts, similar, client=client, video_part=part, state=T.state(), on_cost=on_cost,
+        part = material.part()
+        film = material.background(make_film, material.blind, dur)
+        with tracer.start_as_current_span("swarm", record_exception=False):
+            result = add_swarm(done.result, done.artifacts, similar, client=material.client, video_part=part, state=T.state(), on_cost=on_cost,
                                on_step=on_step, checkpoint=checkpoint, max_usd=limit, trends=hot)
-            return result, make_film(blind, dur) if result["swarm"]["status"] == "ok" else None
-        finally:
-            T.delete_uploads(client, uploads)
+        return result, film.result() if result["swarm"]["status"] == "ok" else None
 
 
 def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=None, on_step=None, *, client=None, checkpoint=None,
@@ -176,16 +221,24 @@ def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=No
         if on_cost:
             on_cost(usd)
 
-    done = T.analyze_draft(video_path, api_key=api_key, on_cost=paid, on_step=on_step, client=client,
-                           checkpoint=Tap(checkpoint, lambda timeline: trends.ask(topics_of(timeline))) if trends is not None else checkpoint)
-    before = float(getattr(checkpoint, "already_spent", 0.0) or 0.0)
-    film = None
     secret = None if client is not None else api_key if api_key is not None else os.environ.get("GEMINI_API_KEY_PAID")
-    try:
-        with key_hidden(secret):
-            result, film = _swarm(Path(video_path), done, client or new_genai_client(secret), paid, on_step, checkpoint, budget_usd - before - spent[0], trends)
-    except Exception as e:                               # only the class: the text can hold a path or a key
-        log.warning("swarm failed, the original review is kept: %s", type(e).__name__)
-        result = {**done.result, "swarm": {"status": "fallback", "reason": FALLBACK_ERROR}}
+    with key_hidden(secret if secret and secret.strip() else None), \
+            Material(Path(video_path), lambda: client or new_genai_client(secret)) as material:
+
+        def step(name: str) -> None:
+            if name == JUDGING:                          # the analysis has its own uploads behind it, so the line is free
+                material.prepare()
+            if on_step:
+                on_step(name)
+
+        done = T.analyze_draft(video_path, api_key=api_key, on_cost=paid, on_step=step, client=client,
+                               checkpoint=Tap(checkpoint, lambda timeline: trends.ask(topics_of(timeline))) if trends is not None else checkpoint)
+        before = float(getattr(checkpoint, "already_spent", 0.0) or 0.0)
+        film = None
+        try:
+            result, film = _swarm(material, done, paid, on_step, checkpoint, budget_usd - before - spent[0], trends)
+        except Exception as e:                           # only the class: the text can hold a path or a key
+            log.warning("swarm failed, the original review is kept: %s", type(e).__name__)
+            result = {**done.result, "swarm": {"status": "fallback", "reason": FALLBACK_ERROR}}
     total = max(spent[0], float(done.cost_usd))
     return T.DraftAnalysis(result={**result, "cost_usd": round(total, 4)}, artifacts={**done.artifacts, **({"film": film} if film else {})}, cost_usd=total)

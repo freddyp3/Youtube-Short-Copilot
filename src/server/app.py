@@ -24,6 +24,8 @@ Environment, besides the ``SO_*`` settings of ``config.py`` (SO_PUBLIC_BASE_URL 
                                chain two servers (``front.py``): with both set this is the always-on front, which
                                signs users in and passes tool calls on to the address in SO_FRONT_UPSTREAM; with
                                only the secret set this is the home server behind such a front
+    SO_TRACE_FILE, OTEL_EXPORTER_OTLP_ENDPOINT
+                               OpenTelemetry traces to a file and/or a collector (telemetry.py); off without them
     SO_GCP_JOB and the other SO_GCP_* settings
                                run each server-paid review as a Cloud Run job started through Cloud Tasks
                                (``src/cloud/dispatch.py``) instead of in this process
@@ -58,6 +60,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import anyio
+from opentelemetry import trace
 import mcp_types as types
 from mcp.server.auth.provider import construct_redirect_uri
 from mcp.server.auth.routes import create_auth_routes, create_protected_resource_routes
@@ -76,13 +79,14 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from src.server import chart, config, front, media, notify, oauth, pages, swarm_app, tools
+from src.server import chart, config, front, media, notify, oauth, pages, swarm_app, telemetry, tools
 from src.server.auth import FailureLimiter, Tokens
 from src.server.jobs import JobRefused, JobRunner, file_sha256
 from src.server.quota import LimitReached, Quota
 from src.server.store import DraftStateError, Store, UploadUnavailable, connect
 
 log = logging.getLogger("so.server")
+tracer = trace.get_tracer("so.server")
 
 DEFAULT_PORT = 8765
 HOST = "127.0.0.1"
@@ -485,6 +489,13 @@ class RequestLog:
             return await self.app(scope, receive, send)
         info, status = RequestInfo(), [None]
         scope["so"] = info
+        with tracer.start_as_current_span("http", kind=trace.SpanKind.SERVER, record_exception=False) as span:
+            await self._serve(scope, receive, send, info, status)
+            span.update_name(f"{scope.get('method', '-')} {info.route}")
+            span.set_attributes({"http.request.method": scope.get("method", "-"), "http.route": info.route,
+                                 "so.outcome": info.outcome or "-", "http.response.status_code": status[0] or 0})
+
+    async def _serve(self, scope: Scope, receive: Receive, send: Send, info: RequestInfo, status: list) -> None:
         reset = _REQUEST.set(info)
 
         async def watch(message: Message) -> None:
@@ -623,8 +634,9 @@ def build_mcp(state: AppState) -> Server:
                 state.tool_threads = anyio.CapacityLimiter(MAX_TOOL_THREADS)
             if state.upstream is not None:
                 if hasattr(state.upstream, "call_content"):
-                    answer = await anyio.to_thread.run_sync(state.upstream.call_content, token_id, tool.name, arguments,
-                                                            limiter=state.tool_threads)
+                    with tracer.start_as_current_span("home server", kind=trace.SpanKind.CLIENT):
+                        answer = await anyio.to_thread.run_sync(state.upstream.call_content, token_id, tool.name, arguments,
+                                                                limiter=state.tool_threads)
                     if answer is None:
                         info.outcome = "offline"
                         return _tool_result({"status": "offline", "message": front.MSG_OFFLINE})
@@ -645,16 +657,19 @@ def build_mcp(state: AppState) -> Server:
             info.outcome = f"error:{type(exc).__name__}"
             return _tool_result({"status": "error", "message": "The server could not answer this request. Try again."}, True)
         finally:
+            trace.get_current_span().set_attribute("so.outcome", info.outcome or "-")
             left = state.calls.get(token_id, 1) - 1
             state.calls.pop(token_id, None) if left <= 0 else state.calls.__setitem__(token_id, left)
         info.outcome = str(result.get("status", "-"))[:40]
+        trace.get_current_span().set_attribute("so.outcome", info.outcome)
         extra: list | None = None
         if tool.name == "get_retention":
             if isinstance(result.get("cost_usd"), (int, float)):
                 info.cost_usd = float(result["cost_usd"])
             if result.get("status") == "done":
                 try:
-                    png = await anyio.to_thread.run_sync(chart.render_retention_png, result, limiter=state.tool_threads)
+                    with tracer.start_as_current_span("chart"):
+                        png = await anyio.to_thread.run_sync(chart.render_retention_png, result, limiter=state.tool_threads)
                 except Exception as exc:
                     log.warning("retention chart failed class=%s", type(exc).__name__)
                     png = None
@@ -1597,6 +1612,7 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
             finally:
                 tg.cancel_scope.cancel()
                 runner.shutdown(wait=False)
+                telemetry.flush()
 
     def seen_page(request: Request, route: str) -> None:
         request.scope["so"].route, request.scope["so"].outcome = route, "page"
@@ -1815,6 +1831,7 @@ def _real_warm() -> None:
     from src.tools.predict_retention import tool
 
     tool.state()
+    threading.Thread(target=_warm_rest, name="so-warm-rest", daemon=True).start()     # the library alone makes the server ready
     if config.CONFIG.SWARM:
         from src.tools.swarm import curve
 
@@ -1822,6 +1839,18 @@ def _real_warm() -> None:
             curve.table()
         except (OSError, ValueError) as exc:             # reviews still work, with the curve as it was before
             log.warning("no simulated viewers to learn from, the curve stays as it was class=%s", type(exc).__name__)
+
+
+def _warm_rest() -> None:
+    """What the first review and the first question about similar Shorts would otherwise wait for (about 4 s)."""
+    try:
+        from src.tools.audience import brief
+        from src.tools.predict_retention import tool
+
+        brief.comments()
+        tool.draft_embedding([{"start_s": 0.0, "end_s": 1.0, "seen": "warm-up", "heard": ""}])
+    except Exception as exc:                             # it is loaded on first use instead
+        log.warning("warm-up of the text model failed class=%s", type(exc).__name__)
 
 
 def google_from_env(env: Mapping[str, str], cfg: config.Config) -> oauth.Google | None:
@@ -1843,6 +1872,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         cfg = config.load()
         opts = load_options(env, cfg)
+        traces = telemetry.setup(env, TOOLS)
         with contextlib.suppress(ImportError):
             if not opts.fake_analysis:
                 from dotenv import load_dotenv
@@ -1883,9 +1913,9 @@ def main(argv: list[str] | None = None) -> int:
                     notifier=notifier if google is not None else None,
                     contact_email=env.get("SO_CONTACT_EMAIL", "").strip() or None)
     reviews = "passed on to " + upstream.url if upstream else "cloud_run" if cloud else "fake" if fake else "local"
-    log.info("%s listening on %s:%d public=%s path_token=%s google_sign_in=%s signup_emails=%s behind_front=%s reviews=%s",
+    log.info("%s listening on %s:%d public=%s path_token=%s google_sign_in=%s signup_emails=%s behind_front=%s reviews=%s traces=%s",
              _stamp(), HOST, opts.port, cfg.PUBLIC_BASE_URL, opts.allow_path_token, google is not None,
-             notifier is not None and google is not None, proxy_secret is not None, reviews)
+             notifier is not None and google is not None, proxy_secret is not None, reviews, "+".join(traces) or "off")
     uvicorn.run(app, host=HOST, port=opts.port, access_log=False, log_level="warning", server_header=False,
                 proxy_headers=False, timeout_graceful_shutdown=5)
     return 0

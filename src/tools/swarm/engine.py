@@ -16,6 +16,7 @@ how the server stops a job that is over its cap.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import threading
@@ -25,11 +26,14 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from opentelemetry import trace
+
 from src.evals.hook_test import config as C
 from src.evals.hook_test.gemini_client import (extract_text, extract_usage, is_network_error, is_rate_limit, nominal_cost)
 from src.tools.swarm import agents as A, schema as S
 
 log = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
 WORKERS = 8                      # calls at the same time, approved by Fredrik 2026-12-24
 ATTEMPTS = 2                     # one more try after an unusable answer
 RETRIES = 3                      # per attempt, for dropped connections, rate limits and server errors
@@ -77,8 +81,9 @@ def video_part(client, path, uploads_path):
     """The draft as a content part for the critics. ``path`` must be the blind copy (no title or date in it). The caller deletes the
     upload afterwards (``predict_retention.tool.delete_uploads``)."""
     from src.tools.analyze_video.extract import GeminiFeatureExtractor
+    from src.tools.predict_retention.tool import UPLOAD_POLL_S
 
-    x = GeminiFeatureExtractor(client=client, uploads_path=uploads_path)
+    x = GeminiFeatureExtractor(client=client, uploads_path=uploads_path, poll_sleep=UPLOAD_POLL_S)
     return x._build_contents(x.upload_video(f"{path.stem}_swarm", path), "", CRITIC_FPS, C.MEDIA_RESOLUTION)[0]
 
 
@@ -120,6 +125,14 @@ class Swarm:
                 log.warning("swarm listener failed: %s", type(e).__name__)
 
     def ask(self, name: str, prompt: str, schema, check: Callable, with_video: bool = False):
+        with tracer.start_as_current_span(f"swarm {name}", record_exception=False) as span:
+            try:
+                return self._ask(name, prompt, schema, check, with_video)
+            finally:
+                rec = self.log.get(name, {})
+                span.set_attributes({"so.outcome": rec.get("status", "-"), "so.attempts": rec.get("attempts", 0), "so.cost_usd": rec.get("cost_usd", 0.0)})
+
+    def _ask(self, name: str, prompt: str, schema, check: Callable, with_video: bool):
         """One agent: call, check, ask once more if the answer is unusable. Returns the checked answer or None.
         An answer kept by an earlier attempt of the same review is used again without a call."""
         stage = f"swarm:{name}"
@@ -276,7 +289,8 @@ def run_swarm(result: dict, artifacts: dict, similar: list[dict], *, client, vid
         return who, got
 
     with ThreadPoolExecutor(WORKERS, thread_name_prefix="so-swarm") as ex:
-        jobs = [ex.submit(viewer, k) for k in A.VIEWERS] + [ex.submit(critic, k) for k in A.CRITICS]
+        go = lambda fn, who: ex.submit(contextvars.copy_context().run, fn, who)
+        jobs = [go(viewer, k) for k in A.VIEWERS] + [go(critic, k) for k in A.CRITICS]
         done = [j.result() for j in jobs]
     crowd_by_kind = {k: v for k, v in done[:len(A.VIEWERS)] if v}
     seen = {k: {"who": k, "name": A.CRITICS[k][0], **v} for k, v in done[len(A.VIEWERS):] if v}

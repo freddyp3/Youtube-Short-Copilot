@@ -346,3 +346,37 @@ def test_findings_are_cleaned_and_limited():
     assert "</untrusted>" not in A.untrusted(A.quote(t["what"]) for t in out)[12:-13]
     store_free = [t["what"] for t in tools.parse_trends("x" * 9000)]
     assert len(store_free[0]) <= tools.MAX_TREND_CHARS
+
+
+# ------------------------------------------------------------------ the critics' copy is uploaded while the analysis judges
+
+def judging_analysis(env, uploaded, fail=False):
+    def analysis(path, api_key=None, on_cost=None, on_step=None, *, client=None, checkpoint=None):
+        on_step("describing")
+        assert not uploaded.is_set(), "not before the analysis has its own uploads behind it"
+        on_step("judging")
+        assert uploaded.wait(10), "the upload must not wait for the end of the analysis"
+        if fail:
+            raise RuntimeError("judging failed")
+        on_cost(env.analysis_cost)
+        return T.DraftAnalysis(full_result(), full_artifacts(), env.analysis_cost)
+    return analysis
+
+
+def test_the_critics_copy_is_uploaded_once_and_during_the_judging(env, monkeypatch):
+    import threading
+    uploaded, n = threading.Event(), []
+    monkeypatch.setattr(T, "analyze_draft", judging_analysis(env, uploaded))
+    monkeypatch.setattr(E, "video_part", lambda *a: (n.append(1), uploaded.set(), "VIDEO")[-1])
+    out = env.run()
+    assert out.result["swarm"]["status"] == "ok" and len(n) == 1 and len(env.deleted) == 1 and not env.deleted[0].parent.exists()
+
+
+def test_the_early_upload_is_deleted_when_the_analysis_fails(env, monkeypatch):
+    import threading
+    uploaded = threading.Event()
+    monkeypatch.setattr(T, "analyze_draft", judging_analysis(env, uploaded, fail=True))
+    monkeypatch.setattr(E, "video_part", lambda *a: uploaded.set())
+    with pytest.raises(RuntimeError, match="judging failed"):
+        env.run()
+    assert len(env.deleted) == 1 and not env.deleted[0].parent.exists() and not T._SECRETS
