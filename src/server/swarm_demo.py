@@ -5,7 +5,7 @@
 
 The same page is served at ``/demo`` by the server. ``assets/swarm_room.html`` is the playable room,
 ``assets/swarm_report.html`` the still page with all the data under Claude's message, ``assets/swarm_bots.js`` draws the
-characters and ``assets/swarm_demo.json`` is the review it plays: a real one of an unpublished draft,
+characters and ``assets/swarm_demo.json`` is the review it plays: a real one of the raw clip of a Short from 2024,
 made once by ``src/evals/swarm_final.py``, which also lists the few details corrected by hand.
 """
 

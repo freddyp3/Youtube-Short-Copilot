@@ -1,7 +1,12 @@
-"""The one run whose result the demo shows: a real unpublished draft, the swarm on Google's most capable model (plan/11 step 7). Paid.
+"""The one run whose result the demo shows: the raw clip of a real Short, the swarm on Google's most capable model (plan/11 step 7). Paid.
 
     ./venv/bin/python -m src.evals.swarm_final run VIDEO --cap 1.50
     ./venv/bin/python -m src.evals.swarm_final demo VIDEO    # free: the saved result becomes the content of /demo
+
+The clip is not a new draft: it was published on 2024-04-19 (xlwjtSiVr5A, with "99% LOSE" on screen the whole time; found out on 2026-12-25) and is one of the
+Shorts the models learned from. So the demo's percentiles for opening and ending are not a test. Its drop moments are: Gemini gets no real
+outcome for them. Predicted 19.0 and 5.5 s; the real loss was steepest at 18.9 s (rank 1 of 95 moments) and steeper at 5.5 s than at 84 % of the moments. The
+strict development run (reference curve without this Short) said 18.8 and 5.5 s. The clip's 2.7 million views came two years before this tool.
 
 The analysis runs on ``gemini-3.8-flash`` as always: the predictions were tested with it and with nothing else. Only the swarm (viewers, critics,
 referee, editor) uses ``MODEL``. Users get the swarm on ``gemini-3.8-flash``, so the demo says which model it shows. Every finished call is
@@ -130,7 +135,7 @@ def demo(video: Path) -> None:
         raise SystemExit("a comment has no viewer")
     for c in review["critics"]:
         c.update(CRITIC_EDITS.get(c["who"], {}))
-    page = {"note": f"Based on a real review of an unpublished draft (2026-12-24). Predictions: the project's models. When and why viewers leave, and the critics on pacing, "
+    page = {"note": f"Based on a real review of the raw clip of a Short published in 2024 (review of 2026-12-24). Predictions: the project's models. When and why viewers leave, and the critics on pacing, "
                     f"ending and sound: {swarm['model']}. Comments, hook and community critic and the message were edited by hand (src/evals/swarm_final.py).", "tag": TAG,
             **review, "film": {k: film[k] for k in ("cols", "rows", "per_second")}, "message": MESSAGE}
     (ASSETS / "swarm_demo.json").write_text(json.dumps(page, ensure_ascii=False, indent=1) + "\n")

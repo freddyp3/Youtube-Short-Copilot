@@ -1,5 +1,5 @@
 {
- "note": "Based on a real review of an unpublished draft (2026-12-24). Predictions: the project's models. When and why viewers leave, and the critics on pacing, ending and sound: gemini-4-carbon. Comments, hook and community critic and the message were edited by hand (src/evals/swarm_final.py).",
+ "note": "Based on a real review of the raw clip of a Short published in 2024 (review of 2026-12-24). Predictions: the project's models. When and why viewers leave, and the critics on pacing, ending and sound: gemini-4-carbon. Comments, hook and community critic and the message were edited by hand (src/evals/swarm_final.py).",
  "tag": "Demo, based on a real review",
  "duration_s": 20.1,
  "models": {
