@@ -121,3 +121,8 @@ def test_only_the_demo_page_may_show_inline_images():
 
     client = TestClient(Starlette(routes=routes("https://example.test", config, "", SECURITY_HEADERS, None)))
     assert "data:" not in client.get("/docs").headers["content-security-policy"]
+
+
+def test_the_review_is_there_before_the_video_ends():
+    page, _ = demo_page()
+    assert '<div id="said">' in page and page.index("What I would keep") < page.index("The Full Data") and "onDone:" not in page

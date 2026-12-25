@@ -26,7 +26,7 @@ PLAYER = """
 const film = document.getElementById("film"), said = document.getElementById("said");
 const review = JSON.parse(document.getElementById("review").textContent);
 const start = () => { window.room = swarmRoom(document.querySelector(".room"), review, film,
-  { tag: review.tag, done: location.hash === "#done", onDone: () => { said.hidden = false; } });
+  { tag: review.tag, done: location.hash === "#done" });
   swarmReport(document.querySelector(".report"), review, film); };
 said.onclick = e => { const at = e.target.dataset?.at; if (at) window.room.show(+at); };
 if (film.complete) start(); else film.onload = start;  // not decode(): that can hang while the page is hidden
@@ -38,7 +38,7 @@ main{max-width:1060px;margin:0 auto;padding:24px 16px 64px}.me{display:table;max
 .card{margin:12px 0 24px}#said>:not(.card){max-width:70ch}#said>h2{font-size:22px;line-height:1.3;margin:28px 0 8px}#said>h3{font-size:17px;line-height:1.4;margin:22px 0 4px}#said>p{margin:0 0 10px}#said button{font:inherit;font-weight:inherit;color:inherit;background:none;border:0;padding:8px 4px;margin:-8px -4px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;cursor:pointer}</style></head>
 <body><main><p class="me">I uploaded the draft. Is it ready to post?</p><p>I\u2019ll send in a swarm of AI agents to watch it first.</p>
 <div class="card">@@room@@</div>
-<div id="said" hidden>@@said@@<p>Here is all the data behind this:</p>
+<div id="said">@@said@@<p>Here is all the data behind this:</p>
 <div class="card">@@report@@</div></div></main>
 <img id="film" alt="" hidden src="data:image/jpeg;base64,@@film@@">
 <script id="review" type="application/json">@@review@@</script><script>@@player@@</script></body></html>
