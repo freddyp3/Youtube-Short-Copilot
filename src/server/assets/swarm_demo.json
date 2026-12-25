@@ -1,0 +1,487 @@
+{
+ "note": "Based on a real review of an unpublished draft (2026-12-24). Predictions: the project's models. When and why viewers leave, and the critics on pacing, ending and sound: gemini-4-carbon. Comments, hook and community critic and the message were edited by hand (src/evals/swarm_final.py).",
+ "tag": "Demo, based on a real review",
+ "duration_s": 20.1,
+ "models": {
+  "curve": [
+   101,
+   100,
+   97,
+   94,
+   91,
+   90,
+   89,
+   88,
+   87,
+   85,
+   84,
+   84,
+   83,
+   82,
+   81,
+   80,
+   79,
+   78,
+   78,
+   77,
+   76,
+   75,
+   74,
+   73,
+   72,
+   72,
+   71,
+   71,
+   70,
+   70,
+   69,
+   69,
+   68,
+   68,
+   68,
+   68,
+   67,
+   67,
+   67,
+   67,
+   67,
+   67,
+   66,
+   66,
+   65,
+   65,
+   64,
+   64,
+   63,
+   63,
+   62,
+   62,
+   61,
+   61,
+   61,
+   60,
+   60,
+   60,
+   60,
+   59,
+   59,
+   59,
+   58,
+   58,
+   58,
+   58,
+   58,
+   57,
+   57,
+   57,
+   57,
+   57,
+   57,
+   57,
+   57,
+   57,
+   57,
+   56,
+   56,
+   56,
+   56,
+   56,
+   55,
+   55,
+   55,
+   54,
+   54,
+   54,
+   53,
+   53,
+   52,
+   52,
+   51,
+   50,
+   49,
+   48,
+   46,
+   46,
+   46,
+   46
+  ],
+  "typical": [
+   101,
+   100,
+   98,
+   94,
+   91,
+   88,
+   85,
+   84,
+   83,
+   82,
+   81,
+   80,
+   79,
+   79,
+   78,
+   78,
+   78,
+   77,
+   77,
+   77,
+   76,
+   76,
+   75,
+   74,
+   74,
+   73,
+   73,
+   72,
+   71,
+   71,
+   70,
+   70,
+   69,
+   69,
+   68,
+   68,
+   68,
+   67,
+   67,
+   66,
+   66,
+   66,
+   65,
+   65,
+   64,
+   64,
+   64,
+   63,
+   63,
+   62,
+   62,
+   62,
+   61,
+   61,
+   61,
+   60,
+   60,
+   60,
+   60,
+   59,
+   59,
+   59,
+   58,
+   58,
+   58,
+   58,
+   57,
+   57,
+   57,
+   56,
+   56,
+   56,
+   55,
+   55,
+   55,
+   54,
+   54,
+   53,
+   53,
+   53,
+   52,
+   52,
+   51,
+   51,
+   51,
+   50,
+   50,
+   49,
+   49,
+   48,
+   48,
+   47,
+   46,
+   45,
+   44,
+   43,
+   42,
+   41,
+   41,
+   42
+  ],
+  "drops": [
+   19.0,
+   5.5
+  ],
+  "rewatch": "low",
+  "percentile": {
+   "early": 40,
+   "mid": 67,
+   "late": 73
+  }
+ },
+ "viewers": [
+  {
+   "who": "fan",
+   "left_s": 5.5,
+   "why": "just regular bot kills, no crazy clutch",
+   "sure": "high",
+   "comment": null
+  },
+  {
+   "who": "impatient",
+   "left_s": 5.8,
+   "why": "Walking for power cubes after first kill dragged",
+   "sure": "medium",
+   "comment": {
+    "at_s": 2.0,
+    "text": "no intro just violence 😭"
+   }
+  },
+  {
+   "who": "casual",
+   "left_s": 2.0,
+   "why": "random mobile game clip with loud music",
+   "sure": "high",
+   "comment": null
+  },
+  {
+   "who": "newbie",
+   "left_s": 9.8,
+   "why": "just regular shooting in a mobile game",
+   "sure": "medium",
+   "comment": null
+  },
+  {
+   "who": "gamer",
+   "left_s": 9.2,
+   "why": "enemies move like low trophy bots",
+   "sure": "medium",
+   "comment": {
+    "at_s": 0.4,
+    "text": "buzz hook first second 😭"
+   }
+  },
+  {
+   "who": "laugh",
+   "left_s": 9.2,
+   "why": "just generic gameplay, waiting for a joke",
+   "sure": "medium",
+   "comment": {
+    "at_s": 4.5,
+    "text": "buzz thumbs down from the grave 💀"
+   }
+  },
+  {
+   "who": "doubter",
+   "left_s": 5.2,
+   "why": "standard bot lobby brawl stars clip",
+   "sure": "high",
+   "comment": {
+    "at_s": 1.2,
+    "text": "piper up close is so cooked"
+   }
+  },
+  {
+   "who": "fan",
+   "left_s": null,
+   "why": null,
+   "sure": "medium",
+   "comment": {
+    "at_s": 2.9,
+    "text": "piper W"
+   }
+  },
+  {
+   "who": "impatient",
+   "left_s": 19.2,
+   "why": "Match ended at final shot, skipped pin zoom",
+   "sure": "high",
+   "comment": null
+  },
+  {
+   "who": "casual",
+   "left_s": 9.5,
+   "why": "just shooting cartoon characters, no clear story",
+   "sure": "medium",
+   "comment": {
+    "at_s": 7.4,
+    "text": "wait she hits from that far?"
+   }
+  },
+  {
+   "who": "newbie",
+   "left_s": null,
+   "why": null,
+   "sure": "medium",
+   "comment": {
+    "at_s": 5.4,
+    "text": "what are those green boxes"
+   }
+  },
+  {
+   "who": "gamer",
+   "left_s": 2.5,
+   "why": "basic Piper gameplay, nothing new here",
+   "sure": "high",
+   "comment": null
+  },
+  {
+   "who": "laugh",
+   "left_s": 2.1,
+   "why": "standard brawl stars clip, nothing funny",
+   "sure": "high",
+   "comment": null
+  },
+  {
+   "who": "doubter",
+   "left_s": 12.5,
+   "why": "enemies just walk straight into shots",
+   "sure": "medium",
+   "comment": {
+    "at_s": 8.8,
+    "text": "why did griff just walk straight 💀"
+   }
+  },
+  {
+   "who": "fan",
+   "left_s": null,
+   "why": null,
+   "sure": "high",
+   "comment": {
+    "at_s": 14.3,
+    "text": "THE SUPER TIMING"
+   }
+  },
+  {
+   "who": "impatient",
+   "left_s": null,
+   "why": null,
+   "sure": "medium",
+   "comment": {
+    "at_s": 17.8,
+    "text": "1027 hp left omg"
+   }
+  },
+  {
+   "who": "casual",
+   "left_s": 1.2,
+   "why": "not interested in brawl stars gameplay",
+   "sure": "high",
+   "comment": null
+  },
+  {
+   "who": "newbie",
+   "left_s": 1.6,
+   "why": "random mobile game clip with no context",
+   "sure": "high",
+   "comment": null
+  },
+  {
+   "who": "gamer",
+   "left_s": null,
+   "why": null,
+   "sure": "medium",
+   "comment": {
+    "at_s": 11.5,
+    "text": "edgar didnt even use jump"
+   }
+  },
+  {
+   "who": "laugh",
+   "left_s": 5.4,
+   "why": "no meme edit after first kill",
+   "sure": "high",
+   "comment": null
+  },
+  {
+   "who": "doubter",
+   "left_s": null,
+   "why": null,
+   "sure": "medium",
+   "comment": {
+    "at_s": 18.9,
+    "text": "ok that was clean"
+   }
+  }
+ ],
+ "critics": [
+  {
+   "who": "hook",
+   "name": "Opening / Hook",
+   "at_s": 0.0,
+   "short": "Starts right in a fight",
+   "sees": "Buzz hooks Piper in the first second, so the video opens in the middle of a fight. No intro and no walking around first.",
+   "says": "People have a question at once: does Piper get out of this? 60% of this channel's Shorts hold more viewers at the start, so the prediction is only average here, but there is nothing slow to cut.",
+   "fix": null
+  },
+  {
+   "who": "pacing",
+   "name": "Pacing",
+   "at_s": 5.5,
+   "short": "Cube walks slow the kill streak",
+   "sees": "After Piper beats Buzz at 4.6 seconds and Griff at 8.8 seconds, she spends a second and a half each time just walking across open ground to pick up power cubes.",
+   "says": "The middle holds up better than 67% of your Shorts because the four fights keep building, so those quiet walks are the only moments in the streak where nothing new happens. {near} of {total} simulated viewers left around here.",
+   "fix": "Speed up the walking clips from 5.0 to 6.5 seconds and from 9.0 to 10.5 seconds so each knockout leads straight into the next fight."
+  },
+  {
+   "who": "ending",
+   "name": "Ending",
+   "at_s": 19.0,
+   "short": "The pin zoom lingers a bit",
+   "sees": "Piper wins the final fight at 18.5 seconds with 1027 health left, and then the camera zooms in on empty dirt at 19.0 seconds before the animated Piper pin appears and holds until 20.1 seconds.",
+   "says": "This ending already does better than 73% of Shorts on your channel because the biggest fight happens right at the end. Still, holding on the zoomed pin while the music fades out signals that the clip is over instead of letting it loop smoothly back to the start.",
+   "fix": "Cut the ending right after the Piper pin pops up around 19.6 seconds before the music fades out."
+  },
+  {
+   "who": "sound",
+   "name": "Sound",
+   "at_s": 13.5,
+   "short": "Big hits have no sound",
+   "sees": "Only the background song plays through the whole clip with no game audio. When Piper jumps with her Super at 13.5 seconds and drops bombs at 14.5 seconds, the jump and explosions make no sound at all.",
+   "says": "Without hit and explosion sounds, the biggest play in the match feels flat. Hearing the impact makes close dodges and knockouts much more exciting to watch.",
+   "fix": null
+  },
+  {
+   "who": "community",
+   "name": "Community",
+   "at_s": null,
+   "short": "Nothing to argue about yet",
+   "sees": "Piper wins four fights in a row and finishes with 1027 health, but nothing on screen invites a reply.",
+   "says": "“99% lose” is all over Brawl Stars Shorts right now, and everyone likes to think they are the 1%. This win is close enough to argue about: skill, luck or 9 power cubes?",
+   "fix": "Put “99% lose this” on screen and leave it there for the whole video. Pin the question: would you have won this?"
+  }
+ ],
+ "film": {
+  "cols": 10,
+  "rows": 17,
+  "per_second": 8.0
+ },
+ "message": {
+  "title": "Almost ready: two trims and one question",
+  "intro": "Your opening works. Buzz hooks Piper in the first second and the fight is on. The middle and the ending beat 67% and 73% of your Shorts. A few simulated viewers swipe right away because Brawl Stars isn’t for them, and no edit changes that. The ones you can keep leave in the quiet moments between the fights.",
+  "fixes": [
+   {
+    "critic": "pacing",
+    "at_s": 5.5,
+    "title": "Speed up the walks for cubes",
+    "why": "After beating Buzz and Griff, Piper just walks across open ground to grab cubes. Nothing new happens, and 8 of 21 simulated viewers left around 0:05 and 0:09.",
+    "do": "Speed up the walks from 0:05 to 0:07 and from 0:09 to 0:11, so each fight leads straight into the next one."
+   },
+   {
+    "critic": "ending",
+    "at_s": 19.0,
+    "title": "Trim the fading pin animation",
+    "why": "The pin is a fun finish, but it stays until the music fades, and that tells people the video is over.",
+    "do": "Cut right after the Piper pin pops up, so the video loops back into the first fight."
+   },
+   {
+    "critic": "community",
+    "at_s": null,
+    "title": "Give people something to argue about",
+    "why": "“99% lose” is all over Brawl Stars Shorts right now, and this win is close enough to fight about in the comments: skill, luck or 9 power cubes?",
+    "do": "Put “99% lose this” on screen and leave it there for the whole video. Pin the question: would you have won this?"
+   }
+  ],
+  "keep": "The start and the four fights in a row. You are in a fight from the first second, and it gets closer every time until Piper wins with 1027 health left. Don’t put an intro in front of it.",
+  "close": "If you only have time for one thing, speed up the walks."
+ }
+}

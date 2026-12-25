@@ -1,0 +1,59 @@
+<style>
+.report{--page:#ffffff;--ink:#1a2238;--dim:#5b6478;--line:#dde1ea;--mark:#f97316;--base:#6b7280;--say:#eef1f8;background:var(--page);color:var(--ink);border:1px solid var(--line);border-radius:16px;font:400 15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;container-type:inline-size}
+.report *{box-sizing:border-box}.report .in{padding:26px 24px 24px}.report p{margin:0}.report h2{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.03em;margin:0}.report h3{font-size:19px;line-height:1.3;font-weight:650;letter-spacing:-.01em;margin:22px 0 2px}.report .why{margin-top:26px}
+.report .parts{display:grid;grid-template-columns:1fr 2fr 1fr;margin:20px 6px 0 42px}.report .part{display:flex;align-items:flex-end;gap:2px;padding:0 10px 10px 0;border-left:1px solid var(--line)}.report .part canvas{width:86px;height:82px;margin:0 -8px -4px -6px;flex:none}.report .part div{flex:1;min-width:0}.report .part b{display:block;font-weight:600}.report .part strong{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.02em}.report .part strong{white-space:nowrap}.report .part span{display:block;color:var(--dim);font-size:14px}
+.report .plot{position:relative}.report svg{display:block;width:100%;overflow:visible}.report svg text{font-size:13px;fill:var(--dim)}.report svg .drop{fill:var(--ink);font-weight:600}.report .tip{position:absolute;top:26px;pointer-events:none;background:var(--ink);color:var(--page);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.4;white-space:nowrap;font-variant-numeric:tabular-nums}.report [hidden]{display:none}
+.report .lane{position:relative}.report .lane canvas{position:absolute}
+.report .group{display:grid;grid-template-columns:190px 1fr;gap:24px;border-top:1px solid var(--line);padding:18px 0}.report .groups{display:grid;grid-template-columns:1fr 1fr;margin-top:16px}.report .group{grid-column:1/-1}.report .one{grid-column:auto;grid-template-columns:154px 1fr;gap:16px}.report .one ul{grid-template-columns:1fr}.report .group:last-child{padding-bottom:0}.report .head{display:flex;gap:12px;align-self:start}.report .head canvas{width:76px;height:68px;border-radius:8px;flex:none}.report .head b{font-weight:650;display:block;font-size:17px}.report .head span{color:var(--dim)}
+.report ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 20px}.report li{display:grid;grid-template-columns:62px 1fr;gap:0 6px;align-items:start}.report li canvas{width:74px;height:70px;margin:-15px 0 -6px -9px}.report li b{font-weight:600;display:block}.report li span{color:var(--dim)}
+/* the same speech bubbles as in the audience, with the tail towards the bot */
+.report li q{quotes:none;position:relative;display:table;margin:5px 0 2px;background:var(--say);color:var(--ink);border-radius:15px;padding:5px 13px;font-size:14px;font-weight:600}.report li q::after{content:"";position:absolute;left:-7px;top:9px;border:5px solid transparent;border-right-color:var(--say);border-left:0;border-right-width:8px}
+.report .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@container(max-width:700px){.report .in{padding:20px 16px 18px}.report h2{font-size:25px}.report .parts{margin-left:0;margin-right:0}.report .parts{grid-template-columns:repeat(3,1fr);margin-bottom:8px}.report .part{display:block;padding:0 8px 4px}.report .part:first-child{border:0;padding-left:0}.report .part canvas{width:72px;height:68px;margin:0 0 -4px -10px}.report .part strong{font-size:min(23px,5.6cqi)}.report .group{grid-template-columns:1fr;gap:20px}.report .groups{grid-template-columns:1fr}.report .one{grid-template-columns:148px 1fr;gap:6px}}@container(max-width:480px){.report ul{grid-template-columns:1fr}.report .one{grid-template-columns:100px 1fr}.report .one .head{gap:8px}.report .one .head canvas{width:52px;height:46px}.report .one .head b{font-size:15px}.report .one li{grid-template-columns:48px 1fr}.report .one li canvas{width:62px;height:59px;margin-left:-8px}}
+</style>
+<section class="report" aria-label="The full data"><div class="in">
+<h2>The Full Data</h2>
+<h3 class="lead"></h3>
+<div class="parts"></div>
+<div class="plot"><div class="chart"></div><div class="tip" hidden></div></div><div class="lane" role="img"></div><div class="sr"></div>
+<h3 class="why"></h3><div class="groups"></div>
+</div></section>
+<script>
+/* the page with all the data under Claude's message; everything is counted from the same review data */
+function swarmReport(root, R, film) {
+@@bots@@
+const $=q=>root.querySelector(q),el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e},ts=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'),DUR=R.duration_s,M=R.models;
+/* ---- the mascots: they hover like in the audience, only while the page is on screen ---- */
+const live=[],still=matchMedia('(prefers-reduced-motion: reduce)').matches;let seen=false;
+function mascot(id){const k=canvas(UW*RES,UH*RES);k.setAttribute('aria-hidden','true');live.push([k,id,live.length*5]);paint(live.at(-1),0);return k}
+function paint([k,id,i],t){const g=k.getContext('2d');g.clearRect(0,0,k.width,k.height);g.drawImage(sprite(id,still?-1:Math.floor(t*BEAT+i)%FRAMES),0,0)}
+/* ---- the predicted curve ---- */
+const box=$('.chart'),tip=$('.tip'),N=M.curve.length,sec=i=>i/(N-1)*DUR;let width=0;
+function chart(){const W=box.clientWidth;if(!W||W===width)return;width=W;const H=240,l=W<560?36:42,r=6,t=22,b=28,x=s=>l+(W-l-r)*s/DUR,y=v=>t+(H-t-b)*(1-Math.min(v,100)/100),ns='http://www.w3.org/2000/svg';
+ const svg=document.createElementNS(ns,'svg'),add=(n,a,s)=>{const e=document.createElementNS(ns,n);for(const k in a)e.setAttribute(k,a[k]);if(s!=null)e.textContent=s;svg.append(e);return e},path=c=>c.map((v,i)=>(i?'L':'M')+x(sec(i)).toFixed(1)+' '+y(v).toFixed(1)).join('');
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);svg.setAttribute('role','img');svg.setAttribute('aria-label',`Predicted share of viewers still watching. This Short ends at ${M.curve.at(-1)}%, your typical Short at ${M.typical.at(-1)}%.`);
+ for(const v of[0,50,100]){add('line',{x1:l,x2:W-r,y1:y(v),y2:y(v),style:'stroke:var(--line)'});add('text',{x:l-8,y:y(v)+4,'text-anchor':'end'},v+'%')}
+ for(let s=0;s<=DUR;s+=W<480?10:5)add('text',{x:s>0&&x(s)>W-r-16?W-r:x(s),y:H-b+20,'text-anchor':s===0?'start':x(s)>W-r-16?'end':'middle'},ts(s));
+ /* opening, middle and ending: the parts the scores above belong to */
+ if(W>=652)for(const s of[.25,.75])add('line',{x1:x(s*DUR),x2:x(s*DUR),y1:0,y2:y(0),style:'stroke:var(--line)'});
+ for(const s of M.drops){add('line',{x1:x(s),x2:x(s),y1:t,y2:y(0),style:'stroke:var(--ink)','stroke-dasharray':'2 4'});add('text',{x:x(s),y:t-7,'text-anchor':'middle',class:'drop'},(W<480?'':'Predicted ')+(W<480?'Drop ':'drop ')+ts(s))}
+ add('path',{d:path(M.typical),fill:'none','stroke-width':2,'stroke-linejoin':'round',style:'stroke:var(--base)'});add('path',{d:path(M.curve),fill:'none','stroke-width':2.5,'stroke-linejoin':'round',style:'stroke:var(--mark)'});
+ {const from=Math.round(N*.2),gap=M.curve.map((v,i)=>i<from||i>N*.7||M.drops.some(d=>Math.abs(sec(i)-d)<DUR*.16)?0:Math.abs(v-M.typical[i])),i=gap.indexOf(Math.max(...gap)),up=M.curve[i]>=M.typical[i];add('text',{x:x(sec(i)),y:y(M.curve[i])+(up?-1:2)*(W<560?18:10),'text-anchor':'middle',style:'fill:#c2410c;font-weight:600'},W<560?'This Short':'This Short, predicted');add('text',{x:x(sec(i)),y:y(M.typical[i])+(up?1:-.7)*(W<560?28:20),'text-anchor':W<560?'end':'middle'},'Your usual Short')}
+ const cross=add('line',{y1:t,y2:y(0),style:'stroke:var(--ink)',visibility:'hidden'});
+ svg.onpointermove=e=>{const px=e.clientX-svg.getBoundingClientRect().left,i=Math.round(Math.max(0,Math.min(1,(px-l)/(W-l-r)))*(N-1)),cx=x(sec(i));cross.setAttribute('x1',cx);cross.setAttribute('x2',cx);cross.setAttribute('visibility','visible');tip.hidden=false;tip.replaceChildren(ts(sec(i)),el('br'),`This Short ${Math.min(100,M.curve[i])}%`,el('br'),`Usual ${Math.min(100,M.typical[i])}%`);tip.style.left=(cx>W/2?cx-tip.offsetWidth-10:cx+10)+'px'};
+ svg.onpointerleave=()=>{tip.hidden=true;cross.setAttribute('visibility','hidden')};box.replaceChildren(svg);lane(W,x)}
+{const t=el('table'),row=(a,h)=>{const r=el('tr');a.forEach(s=>r.append(el(h,'',s)));t.append(r)};row(['Second','This Short','Typical Short'],'th');for(let s=0;s<=DUR;s+=5){const i=Math.round(s/DUR*(N-1));row([ts(s),M.curve[i]+'%',M.typical[i]+'%'],'td')}$('.sr').append(t)}
+for(const[k,n,who]of[['early','Opening','hook'],['mid','Middle','pacing'],['late','Ending','ending']]){const v=M.percentile[k],d=el('div','part');const w=el('div');w.append(el('b','',n),el('strong','',v>=50?`Top ${Math.max(1,100-v)}%`:`Bottom ${Math.max(1,v)}%`),el('span','','of your Shorts'));d.append(mascot(who),w);$('.parts').append(d)}
+/* the heading says what the chart shows: where this Short is ahead of the usual one. Lines less than 2 points apart count as level */
+{const D=M.curve.map((v,k)=>v-M.typical[k]),i=D.findLastIndex(d=>d>=2),from=D.findLastIndex(d=>d<2)+1;$('.lead').textContent=D.every(d=>Math.abs(d)<2)?'You’re level with your usual Short':i>=N-3?(from<N*.2?'You stay ahead of your usual Short to the end':'You pull ahead of your usual Short from '+ts(sec(from))):i<N*.1?(D.at(-1)<=-2?'You fall behind your usual Short':'You’re about level with your usual Short'):'You’re ahead of your usual Short until '+ts(sec(i))}
+/* ---- the agents, grouped by the moment they left ---- */
+const left=R.viewers.filter(v=>v.left_s!=null).sort((a,b)=>a.left_s-b.left_s),stay=R.viewers.filter(v=>v.left_s==null),groups=[];left.forEach(v=>{const g=groups.at(-1);g&&v.left_s-g.at(-1).left_s<2?g.push(v):groups.push([v])});
+/* everyone who left stands under the chart at the moment they left */
+const crowd=groups.map(g=>g.map(v=>mascot(v.who)));$('.lane').append(...crowd.flat());$('.lane').setAttribute('aria-label',`The agents under the second they left: ${groups.map(g=>g.length+' around '+ts(g[0].left_s)).join(', ')}.`);
+function lane(W,x){const sm=W<560,z=sm?.52:.82,dx=sm?19:30,dy=sm?21:33,per=sm?2:3;let rows=1;groups.forEach((g,i)=>{const at=x(g.reduce((a,v)=>a+v.left_s,0)/g.length);g.forEach((v,n)=>{const r=Math.floor(n/per),inRow=Math.min(per,g.length-r*per),k=crowd[i][n];rows=Math.max(rows,r+1);k.style.cssText=`width:${UW*z}px;height:${UH*z}px;left:${at+(n%per-(inRow-1)/2)*dx-(CX+1)*z}px;top:${r*dy-6*z}px`})});$('.lane').style.height=(rows-1)*dy+(HEAD+GY)*z+4+'px'}
+$('.why').textContent=`Why ${left.length} of ${R.viewers.length} agents left`;new ResizeObserver(chart).observe(box);chart();
+function group(list,title,sub,at,one){const g=el('div',one?'group one':'group'),h=el('div','head'),k=canvas(136,122),F=R.film,fw=film.naturalWidth/F.cols,fh=film.naturalHeight/F.rows,i=Math.min(F.cols*F.rows-1,Math.floor(at*F.per_second)),t=el('div'),ul=el('ul');k.setAttribute('aria-hidden','true');k.getContext('2d').drawImage(film,i%F.cols*fw,Math.floor(i/F.cols)*fh,fw,fh,0,0,136,122);t.append(el('b','',title),el('span','',sub));h.append(k,t);
+ list.forEach(v=>{const li=el('li'),d=el('div');d.append(el('b','',CAST[v.who][0]));if(v.why)d.append(el('span','',v.why[0].toUpperCase()+v.why.slice(1)));if(v.comment)d.append(el('q','',v.comment.text));li.append(mascot(v.who),d);ul.append(li)});g.append(h,ul);$('.groups').append(g)}
+groups.forEach((g,n)=>{/* two lone leavers in a row share a row */let a0=n;while(a0>0&&groups[a0-1].length===1)a0--;const lone=g.length===1&&((n-a0)%2===1||groups[n+1]?.length===1);const a=ts(g[0].left_s),b=ts(g.at(-1).left_s);group(g,a===b?a:a+'–'+b,g.length+' left',g[0].left_s,lone)});group(stay,stay.length+' stayed','to the end',DUR);
+new IntersectionObserver(e=>{seen=e[0].isIntersecting}).observe(root);if(!still){let last=0;(function loop(n){if(seen&&n-last>90){last=n;live.forEach(m=>paint(m,n/1000))}requestAnimationFrame(loop)})(0)}}
+</script>

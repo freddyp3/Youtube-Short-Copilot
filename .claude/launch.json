@@ -1,0 +1,15 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "swarm-demo",
+      "runtimeExecutable": "./venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "src.server.swarm_demo"
+      ],
+      "port": 8770,
+      "url": "http://127.0.0.1:8770"
+    }
+  ]
+}

@@ -14,7 +14,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-UPDATED = "2026-12-04"
+UPDATED = "2026-12-24"
 SOURCE_URL = "https://github.com/freddyp3/Youtube-Short-Copilot"
 
 BRAND_26 = (
@@ -140,7 +140,7 @@ def home_body(base_url: str, cfg) -> str:
         '<div class="step-item"><span class="step-k mono">01 Connect</span>'
         '<p>Add the connector URL in Claude and sign in with Google.</p></div>'
         '<div class="step-item"><span class="step-k mono">02 Upload</span>'
-        f'<p>Send an {cfg.MIN_DURATION_S:g}&ndash;{cfg.MAX_DURATION_S:g}s draft through a one-time link. Deleted right after.</p></div>'
+        f'<p>Send an {cfg.MIN_DURATION_S:g}&ndash;{cfg.MAX_DURATION_S:g}s draft through a one-time link. The video is deleted right after.</p></div>'
         '<div class="step-item"><span class="step-k mono">03 Publish plan</span>'
         '<p>Get a retention graph, drop-off timestamps, edits, and viewer themes.</p></div>'
         '</section>'
@@ -160,9 +160,9 @@ def home_response(base_url: str, cfg, style: str, security_headers: dict) -> Res
     return _html_response(body, security_headers, script_src="'self'")
 
 
-def _html_response(body: str, security_headers: dict, *, script_src: str | None = None) -> Response:
+def _html_response(body: str, security_headers: dict, *, script_src: str | None = None, img_src: str = "'self'") -> Response:
     headers = {**security_headers, "Cache-Control": "public, max-age=3600"}
-    csp = "default-src 'none'; img-src 'self'" + (f"; script-src {script_src}" if script_src else "")
+    csp = f"default-src 'none'; img-src {img_src}" + (f"; script-src {script_src}" if script_src else "")
     headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("default-src 'none'", csp)
     return Response(body, media_type="text/html; charset=utf-8", headers=headers)
 
@@ -179,6 +179,7 @@ def docs_body(base_url: str, cfg) -> str:
         '<li>Retention graph and opening, middle, and ending verdicts vs. Shorts of the same length.</li>'
         '<li>Likely drop-off timestamps with reasons, plus expected rewatch level.</li>'
         '<li>Closest past Shorts, their real comments, and a simulated audience brief.</li>'
+        '<li>A swarm of AI agents: 21 simulated viewers and five critics, boiled down to at most three fixes.</li>'
         '</ul>'
         '<h2>Connect</h2>'
         '<ul>'
@@ -199,6 +200,8 @@ def docs_body(base_url: str, cfg) -> str:
         '<tr><td><code>get_retention</code></td><td>Retention curve image, segment verdicts, drop moments, rewatch level</td></tr>'
         '<tr><td><code>get_similar_shorts</code></td><td>Closest past Shorts and top comments</td></tr>'
         '<tr><td><code>get_audience_brief</code></td><td>Draft summary and comment themes</td></tr>'
+        '<tr><td><code>get_swarm_review</code></td><td>Ranked fixes, critics, and simulated viewers, shown as a room in the chat</td></tr>'
+        '<tr><td><code>show_full_data</code></td><td>The page with all the data</td></tr>'
         '</tbody></table>'
         '</article>'
     )
@@ -218,8 +221,8 @@ def privacy_body(contact: str | None, cfg) -> str:
         '</ul>'
         '<h2>Videos</h2>'
         '<ul>'
-        '<li>Uploaded videos are sent to the Gemini API to analyse and deleted from both the server and Gemini when done.</li>'
-        f'<li>Results are kept for {result_days} days, then deleted.</li>'
+        '<li>Uploaded videos are sent to the Gemini API, where several AI agents review them, and deleted from both the server and Gemini when done.</li>'
+        f'<li>Results are kept for {result_days} days, then deleted. They include up to 120 small still pictures of the video, so the review can show it in Claude.</li>'
         '<li>Free drafts use the paid Gemini API (not used for training); own-key runs are never stored or logged.</li>'
         '</ul>'
         '<h2>Logs &amp; services</h2>'
@@ -231,6 +234,21 @@ def privacy_body(contact: str | None, cfg) -> str:
         f'<p>Remove the connector in Claude anytime, or {_contact(contact)}.</p>'
         '</article>'
     )
+
+
+def demo_route(security_headers: dict, on_request: Callable[[Request, str], None] | None = None) -> Route:
+    """GET ``/demo``: the swarm review room with hard-coded data (``swarm_demo``). Nothing is called or stored."""
+    async def demo(request: Request) -> Response:
+        from src.server.swarm_demo import demo_page
+
+        if on_request:
+            on_request(request, "/demo")
+        page, hashes = demo_page()
+        response = _html_response(page, security_headers, script_src=hashes, img_src="'self' data:")
+        response.headers["Cache-Control"] = "no-cache"  # a changed demo shows at once
+        return response
+
+    return Route("/demo", demo, methods=["GET"])
 
 
 def routes(base_url: str, cfg, style: str, security_headers: dict, contact: str | None,
@@ -249,4 +267,5 @@ def routes(base_url: str, cfg, style: str, security_headers: dict, contact: str 
             on_request(request, "/privacy")
         return _html_response(privacy_html, security_headers)
 
-    return [Route("/docs", docs, methods=["GET"]), Route("/privacy", privacy, methods=["GET"])]
+    return [Route("/docs", docs, methods=["GET"]), Route("/privacy", privacy, methods=["GET"]),
+            demo_route(security_headers, on_request)]

@@ -1,0 +1,126 @@
+<style>
+.room{--box:#17181b;--panel:#202226;--edge:#33363c;--title:#ffffff;--ink:#ffffff;--dim:#b3b6bd;--rail:#3e4249;--tick:#a0a4ad;--left:#f97316;--play:#2d3036;--say:#ffffff;--say-ink:#1a2238;color:var(--ink);font:400 15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;container-type:inline-size}
+.room *{box-sizing:border-box}.room [hidden]{display:none!important}.room .card{background:var(--box);border-radius:16px;padding:26px 24px 20px}.room h2{margin:0;color:var(--title);font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.03em}.room .jury h2{color:#1a2238;margin-bottom:18px}.room p{margin:0}
+.room canvas{display:block}.room .live{display:grid;gap:18px;margin-top:18px}.room .watch{min-width:0}.room .screen{position:relative}.room .stage{width:100%;position:relative}/* a blurred copy of the video fills the width, so the title and the video share an edge */.room .fill{position:absolute;inset:0 0 auto;border-radius:12px;overflow:hidden;background:#0d0e10}.room .fill canvas{width:100%;height:100%;filter:blur(26px) brightness(.62) saturate(1.1);transform:scale(1.15)}
+.room .seek{position:absolute;left:0;width:100%;height:36px;margin:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}.room .seek::-webkit-slider-runnable-track{height:36px}.room .seek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:36px}.room .seek::-moz-range-thumb{width:16px;height:36px;border:0;border-radius:0}
+.room .bar{display:flex;align-items:center;gap:14px;margin-top:10px}.room .now{white-space:nowrap;color:var(--dim);font-variant-numeric:tabular-nums}
+.room button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;border-radius:10px}.room .play{flex:none;background:var(--play);width:44px;height:44px;padding:0;display:grid;place-items:center}.room .play:hover{background:#3b3f47}.room .play svg{width:18px;height:18px;fill:currentColor}.room :focus-visible{outline:3px solid #f97316;outline-offset:2px}
+.room .chat{display:flex;flex-direction:column;height:320px;min-width:0;background:var(--panel);border:1px solid var(--edge);border-radius:12px;overflow:hidden}.room .chat div{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-bottom:1px solid var(--edge)}.room .chat div b{font-weight:650}.room .count{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums}.room .count svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+.room .log{list-style:none;margin:0;padding:10px 14px 12px;flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#5a5e67 transparent}.room .log li{display:grid;grid-template-columns:30px 1fr;gap:9px;font-size:14px;line-height:1.4;padding:5px 0;overflow-wrap:anywhere;transform-origin:0 100%;animation:say .38s cubic-bezier(.25,1.5,.45,1)}.room .log li:first-child{margin-top:auto}.room .log canvas{width:30px;height:30px}.room .log p{padding-top:5px}.room .log b{font-weight:650}.room .log .gone{display:block;padding:3px 0 3px 39px;color:var(--tick);font-size:13px;animation:none}@keyframes say{from{opacity:0;transform:translateY(12px) scale(.85)}}
+.room .jury{background:#ffffff;color:#1a2238;border:1px solid #dde1ea;margin-top:16px}
+.room .critics{display:grid;grid-template-columns:repeat(5,1fr)}.room .critic{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 8px 16px;border-radius:12px 12px 0 0;border-bottom:1px solid #dde1ea;position:relative}.room .critic::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:3px;border-radius:2px;background:#f97316;transform:scaleX(0);transition:transform .2s}.room .critic[aria-expanded=true]::after{transform:none}.room .critic canvas{width:112px;height:106px;margin:-10px 0 -8px 14px}
+.room .critic b{font-weight:650}.room .critic[aria-expanded=true] b{color:#c2410c}.room .critic span{font-size:14px;line-height:1.35;display:block;color:#5b6478}.room .critic:hover{background:#f7f8fb}
+.room .more{grid-column:1/-1;display:grid;grid-template-columns:3fr 2fr;gap:10px 48px;align-content:start;min-height:140px;padding:24px 0 0;font-size:16px;line-height:1.55}.room .more p+p{margin-top:10px}.room .more .fix b{display:block;font-weight:650;color:#c2410c}.room .more button{color:inherit;font-weight:650;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;padding:10px 8px;margin:-10px -8px}.room .more button:hover{color:#1a2238}
+.room .tag{margin-left:auto;font-size:13px;color:var(--tick);text-align:right}
+@container(min-width:880px){.room .live{grid-template-columns:minmax(0,1fr) 300px}.room .chat{height:0;min-height:100%}}
+@container(max-width:600px){.room .card{padding:20px 16px 16px}.room h2{font-size:25px}.room .critics{grid-template-columns:1fr}.room .critic{display:grid;grid-template-columns:76px 1fr;column-gap:10px;text-align:left;align-items:center;padding:4px 0}.room .critic canvas{width:76px;height:72px;margin:-6px 0 0;grid-row:1/3}.room .critic b{align-self:end}.room .critic span{align-self:start}.room .more{grid-template-columns:1fr;min-height:0;padding:16px 0 22px}}
+@media(prefers-reduced-motion:reduce){.room .log li{animation:none}.room .critic::after{transition:none}}
+</style>
+<section class="room" aria-label="Simulated audience">
+<div class="card"><h2>Simulated Audience</h2>
+<div class="live"><div class="watch"><div class="screen"><div class="fill" aria-hidden="true"><canvas width="160" height="80"></canvas></div><canvas class="stage" role="img"></canvas><input class="seek" type="range" min="0" step="0.25" value="0" aria-label="Move through the video"></div>
+<div class="bar"><button class="play" type="button"><svg viewBox="0 0 18 18" aria-hidden="true"><path/></svg></button><p class="now" aria-live="off"></p><p class="tag"></p></div></div>
+<section class="chat" aria-label="Live chat"><div><b>Live chat</b><span class="count"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 9S4 4 9 4s7.5 5 7.5 5-2.500 5-7.500 5S1.500 9 1.500 9z"/><circle cx="9" cy="9" r="2.200"/></svg><span></span></span></div><ul class="log" role="log" aria-live="off" tabindex="0" aria-label="Messages from simulated viewers"></ul></section></div></div>
+<div class="card jury"><h2>Specialized Critics</h2><div class="critics"></div></div>
+</section>
+<script>
+function swarmRoom(root, R, film, opt = {}) {
+@@bots@@
+const $=q=>root.querySelector(q),el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e},set=(e,s)=>{if(e.textContent!==s)e.textContent=s};
+const cv=$('.stage'),g=cv.getContext('2d'),log=$('.log'),seek=$('.seek'),row=$('.critics'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DUR=R.duration_s,PLAY=15,ts=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'),cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),rnd=(i,k)=>{const x=S(i*127.1+k*311.7)*43758.5;return x-Math.floor(x)},at=s=>.6+s/DUR*PLAY;
+/* ---- numbers: always counted from the data, never typed ---- */
+const P=R.viewers.map((v,i)=>({...v,i,s:i,end:v.left_s==null?1e9:at(v.left_s)+rnd(i,5)*.25})),LEFT=P.filter(p=>p.left_s!=null).sort((a,b)=>a.end-b.end),total=P.length,near=s=>LEFT.filter(p=>Math.abs(p.left_s-s)<2).length;
+const END=at(DUR)+.5,FIN=END+3,DOTS=.42;
+/* every comment gets a bubble when it is said; it goes after its reading time, also when its bot has left by then */
+const SAY=P.filter(p=>p.comment).map(p=>({p,a:at(p.comment.at_s),text:p.comment.text})).sort((x,y)=>x.a-y.a);SAY.forEach(m=>{m.want=m.a;m.b=m.a+DOTS+1.2+m.text.length*.042});
+set($('.tag'),opt.tag||'');
+cv.setAttribute('aria-label',`${total} simulated viewers watch the video. ${LEFT.length} leave before the end.`);
+/* ---- stage: the screen, the audience, the timeline ---- */
+let W=0,H,Z,L,RR,Y,SH,sm,picked=null,shown=0,pos=0,run=false,grab=false,ended=false;const X=v=>L+(RR-L)*cl(v,0,DUR)/DUR;
+let C={},back=-1;function theme(){const c=getComputedStyle(root);for(const k of['box','rail','tick','left','ink','say','say-ink'])C[k]=c.getPropertyValue('--'+k).trim()}
+function layout(){W=cv.clientWidth;sm=W<560;const d=devicePixelRatio||1;Z=sm?.85:1.2;L=8;RR=W-8;SH=sm?Math.min(300,Math.round(W*.72)):310;Y=SH+(sm?146:142);H=Y+(sm?78:84);cv.width=Math.round(W*d);cv.height=Math.round(H*d);cv.style.height=H+'px';seek.style.top=Y-16+'px';$('.fill').style.height=SH+'px';theme();arrange()}
+function txt(s,x,y,z,c,al='center',w=400){g.font=w+' '+z+'px system-ui,-apple-system,"Segoe UI",sans-serif';g.fillStyle=c;g.textAlign=al;g.fillText(s,x,y)}
+function put(id,x,y,f,z,a=1){g.globalAlpha=a;g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(sprite(id,f),x-CX*z,y-(GY+HEAD)*z,UW*z,UH*z);g.globalAlpha=1}
+/* a place for every bubble above its bot: never on another one, and as little as possible stacked over one. Returns how crowded it is */
+function places(){const fz=sm?13:15,h=sm?28:33,floor=Y-(sm?34:46)-58*Z-7;let crowd=0;
+ SAY.forEach((m,i)=>{const w=m.w,sx=seat(m.p)[0]+4,near=SAY.slice(0,i).filter(o=>o.b>m.a);let best=1e9;Object.assign(m,{h,fz,tx:sx});
+  for(let lane=0;lane<6;lane++)for(let k=-6;k<=6;k++){const x=cl(sx-w/2+k/6*(w/2-16),2,W-w-2),y=floor-h-lane*(h+8);let cost=lane*70+Math.abs(k)*3;
+   for(const o of near){const over=Math.min(x+w,o.x+o.w)-Math.max(x,o.x);if(y<o.y+h&&o.y<y+h){if(over>-8){cost=1e9;break}}else if(over>0)cost+=over*1.2+(o.y>y?sx>o.x-8&&sx<o.x+o.w+8:o.tx>x-8&&o.tx<x+w+8)*60}
+   if(cost<best){best=cost;m.x=x;m.y=y}}crowd+=best});return crowd}
+/* who sits where: people who comment around the same time are seated apart, so their bubbles get room. Swaps seats as long as that
+   makes it less crowded; always the same result for the same review */
+let seated=null;
+/* when it gets crowded a comment waits until there is room beside the others, but never longer than MAX_WAIT and never past the
+   moment its agent leaves. Works on any review: only the times, the texts and the width of the stage go in */
+const MAX_WAIT=1.8;function queue(){const room=(a,before)=>before.filter(o=>o.b>a).reduce((w,o)=>w+o.w+12,0);SAY.forEach((m,i)=>{const long=DOTS+1.2+m.text.length*.042,last=Math.max(m.want,Math.min(m.want+MAX_WAIT,m.p.end-.15,END-1.2)),before=SAY.slice(0,i);let a=Math.max(m.want,Math.min(last,(before.at(-1)?.a??-9)+.4));
+  while(a<last&&room(a,before)+m.w>W)a=Math.min(last,a+.1);
+  /* still no room: the oldest bubbles go as soon as they could be read */for(const o of before)if(room(a,before)+m.w>W&&o.b>a)o.b=Math.max(a,o.a+DOTS+.8+o.text.length*.03);m.a=a;m.b=a+long});feed()}
+function arrange(){g.font=`600 ${sm?13:15}px system-ui,-apple-system,"Segoe UI",sans-serif`;SAY.forEach(m=>{m.w=Math.ceil(g.measureText(m.text).width)+(sm?24:30)});queue();
+ if(seated!==sm){seated=sm;let n=0,best=1e12,seats=null;for(let start=0;start<5&&best>0;start++){P.forEach(p=>{p.s=p.i});if(start)for(let i=total-1;i>0;i--){const j=Math.floor(rnd(++n,7)*(i+1));[P[i].s,P[j].s]=[P[j].s,P[i].s]}let now=places();
+  for(let t=0;t<500&&now>0;t++){const a=SAY[Math.floor(rnd(++n,1)*SAY.length)]?.p,b=P[Math.floor(rnd(n,2)*total)];if(!a||a===b)continue;[a.s,b.s]=[b.s,a.s];const c=places();if(c<=now)now=c;else[a.s,b.s]=[b.s,a.s]}
+  if(now<best){best=now;seats=P.map(p=>p.s)}}P.forEach((p,i)=>{p.s=seats[i]})}places()}
+/* ---- a speech bubble. What makes the pop feel good: it springs out of the bot (a little too far, then settles), starts as
+   three typing dots, opens into the text, nudges the bubbles beside it, and bursts at the end instead of fading ---- */
+const spring=(t,f=19,z=.48)=>{if(t<=0)return 0;const w=f*Math.sqrt(1-z*z);return 1-Math.exp(-z*f*t)*(Math.cos(w*t)+z*f/w*S(w*t))};
+const nudge=(m,t)=>{let x=0,y=0;SAY.forEach(o=>{for(const a of[o.a,o.a+DOTS]){const q=t-a;if(o===m||q<0||q>.6||a<m.a)continue;const dx=m.x+m.w/2-o.x-o.w/2,dy=m.y-o.y,l=Math.hypot(dx,dy)||1,p=Math.max(0,1-l/260)*9*Math.exp(-7*q)*S(20*q);x+=dx/l*p;y+=dy/l*p}});return[x,y]};
+function bubble(m,t){const T=t-m.a,left=m.b-t;if(T<0||left<-.3)return;const q=cl(m.tx,m.x+m.h/2+4,m.x+m.w-m.h/2-4),top=m.y+m.h,hy=Math.max(top+8,seat(m.p)[1]-(CAST[m.p.who][3]+4)*Z),k=Math.min(1,15/(hy-top)),tx=q+(m.tx-q)*k,ty=top+(hy-top)*k;
+ g.fillStyle=C.say;
+ /* the burst: a ring of dots flies off */
+ if(left<0){const u=-left/.3;for(let j=0;j<12;j++){const a=j/12*6.283+rnd(j,m.p.i),x=m.x+m.w/2+Math.cos(a)*(m.w/2+4+u*13),y=m.y+m.h/2+S(a)*(m.h/2+3+u*13);g.globalAlpha=1-u;g.beginPath();g.arc(x,y,(1-u)*(2+rnd(j,3)*2.2),0,7);g.fill()}g.globalAlpha=1;return}
+ const open=still?1:spring(T-DOTS,17,.66),dw=m.h*1.55,w=dw+(m.w-dw)*open,x=cl(q-dw/2,m.x,m.x+m.w-dw)*(1-open)+m.x*open,swell=left<.09&&!still?1+.1*(1-left/.09):1,squash=T>DOTS&&!still?1-.16*Math.exp(-9*(T-DOTS))*S(18*(T-DOTS)):1,[nx,ny]=still?[0,0]:nudge(m,t);
+ g.save();g.globalAlpha=cl(T/.07);g.translate(tx+nx,ty+ny);g.scale((still?1:spring(T-.02))*swell,(still?1:spring(T))*squash*swell);g.translate(-tx,-ty);
+ g.shadowColor='rgba(0,0,0,.42)';g.shadowBlur=14;g.shadowOffsetY=5;const h=m.h/2;g.beginPath();g.roundRect(x,m.y,w,m.h,h);const b=8;/* same direction as the pill, or the overlap would become a hole */g.moveTo(q+b,top-2.5);g.quadraticCurveTo(q+b*.6,top+(ty-top)*.4,tx,ty);g.quadraticCurveTo(q-b*.3,top+(ty-top)*.4,q-b,top-2.5);g.closePath();g.fill();g.shadowColor='transparent';
+ const said=still?1:cl((T-DOTS-.05)/.1);if(T<DOTS+.08)for(let j=0;j<3;j++){g.globalAlpha=cl(1-(T-DOTS)/.08)*.75;g.fillStyle=C['say-ink'];g.beginPath();g.arc(x+w/2+(j-1)*m.h*.31,m.y+h-Math.max(0,S(T*15-j*.9))*m.h*.13,m.h*.09,0,7);g.fill()}
+ if(said>0){g.globalAlpha=said;g.beginPath();g.roundRect(x,m.y,w,m.h,h);g.clip();txt(m.text,x+w/2,m.y+h+m.fz*.35+(1-said)*5,m.fz,C['say-ink'],'center',600)}g.restore()}
+const bits={};function dust(id){if(!bits[id]){const k=canvas(UW,UH),h=k.getContext('2d');h.drawImage(sprite(id,0),0,0,UW,UH);const a=h.getImageData(0,0,UW,UH).data,o=bits[id]=[];for(let i=0;i<UW*UH;i++)if(a[i*4+3]>120)o.push([i%UW,Math.floor(i/UW),`rgb(${a[i*4]},${a[i*4+1]},${a[i*4+2]})`])}return bits[id]}
+const seat=p=>{const back=p.s%2===0,n=back?Math.ceil(total/2):Math.floor(total/2),gap=Math.min(sm?31:56,(W-40)/Math.ceil(total/2)),k=Math.floor(p.s/2);return[W/2+(k-(n-1)/2)*gap-4,Y-(back?(sm?34:46):(sm?14:18)),back]};
+/* a bot jumps a little when it speaks, and everyone who stayed cheers at the end */
+const talk=new Map(SAY.map(m=>[m.p,m])),hop=(p,t)=>{if(still)return 0;const m=talk.get(p),q=m?t-m.a:-1,e=t-END;return(q>0&&q<1?Math.abs(S(q*10))*11*Math.exp(-4*q):0)*Z+(e>0&&e<FIN-END?Math.abs(S(e*7.5+p.i*.9))*13*cl((FIN-t)/.7):0)*Z};
+const bob=i=>t=>still?-1:Math.floor(t*BEAT+i*7)%FRAMES;
+/* a critic's face marks its moment on the line, with its item */
+const items={};function badge(c,on){const x=cl(X(c.at_s),16,W-23),y=Y+2,r=on?14:11,z=r*2/31;g.save();g.beginPath();g.arc(x,y,r+2,0,7);g.fillStyle=on?'#ffffff':C.box;g.fill();g.beginPath();g.arc(x,y,r,0,7);g.fillStyle='#ffc533';g.fill();g.clip();g.imageSmoothingQuality='high';g.drawImage(sprite(c.who,-1),x-33.2*z,y-37*z,UW*z,UH*z);g.restore();g.beginPath();g.arc(x+r*.8,y+r*.75,r*.62,0,7);g.fillStyle=C.box;g.fill();const i=items[c.who]??=icon(c.who),w=r*1.05;g.drawImage(i,x+r*.8-w/2,y+r*.75-w/2,w,w)}
+/* the end: the swipe-away rate counts up on the screen, with the moment most of them left. Paper confetti only if most stayed */
+const RATE=Math.round(LEFT.length/total*100),WORST=LEFT.map(p=>LEFT.filter(o=>o.left_s>=p.left_s&&o.left_s-p.left_s<2.5)).sort((a,b)=>b.length-a.length)[0]??[],
+ WHEN=WORST.length?(WORST.length>LEFT.length/2?'most of them at ':'the biggest group at ')+ts(Math.min(...WORST.map(p=>p.left_s))):'';
+function finale(t){if(t<END)return;const e=t-END,live=run&&!still,u=live?cl(e/.35):1,n=live?1-(1-cl((e-.15)/.9))**3:1;g.save();g.globalAlpha=u*.66;g.fillStyle='#000';g.beginPath();g.roundRect(0,0,W,SH,12);g.fill();const z=live?.6+.4*spring(e-.1,15,.5)+.06*Math.max(0,S(cl((e-1.05)/.25)*Math.PI)):1;g.globalAlpha=live?cl((e-.1)/.1):1;g.translate(W/2,SH/2);g.save();g.scale(z,z);txt(Math.round(RATE*n)+'%',0,sm?0:2,sm?50:72,'#ffffff','center',750);g.restore();txt('swiped away',0,sm?25:36,sm?17:22,'#ffffff','center',650);g.globalAlpha=live?cl((e-1.1)/.3):1;txt(WHEN,0,sm?47:63,sm?14:16,'#c9ccd3','center',500);g.restore();
+ if(live&&RATE<50)for(let j=0;j<80;j++){const d=e-rnd(j,1)*.7;if(d<0)continue;const y=-14+d*(120+rnd(j,2)*150);if(y>Y-8)continue;g.save();g.globalAlpha=cl((FIN-t)/.6);g.translate(rnd(j,4)*W+S(d*4+j)*14,y);g.rotate(d*(3+rnd(j,5)*5)+j);g.scale(1,S(d*9+j));g.fillStyle=['#ffc533','#f97316','#b7c4ea','#ffffff','#ff6a8a'][j%5];g.fillRect(-3.5,-5,7,10);g.restore()}}
+function scene(t,clock){const d=devicePixelRatio||1,v=cl((t-.6)/PLAY*DUR,0,DUR);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
+ const F=R.film,fw=film.naturalWidth/F.cols,fh=film.naturalHeight/F.rows,k=Math.min(F.cols*F.rows-1,Math.floor(v*F.per_second)),pw=SH*fw/fh,px=(W-pw)/2;
+ if(k!==back){back=k;$('.fill canvas').getContext('2d').drawImage(film,(k%F.cols)*fw,(Math.floor(k/F.cols)+.2)*fh,fw,fh*.6,0,0,160,80)}
+ g.save();g.beginPath();g.rect(px,0,pw,SH);g.clip();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(film,(k%F.cols)*fw,Math.floor(k/F.cols)*fh,fw,fh,px,0,pw,SH);g.restore();
+ [...P].sort((a,b)=>b.s%2===a.s%2?a.s-b.s:a.s%2-b.s%2).forEach(p=>{const[x,y]=seat(p),e=t-p.end;if(e<0){put(p.who,x,y-hop(p,t),bob(p.i)(clock),Z,cl((t+.1+rnd(p.i,2)*-.4)/.3));return}if(e<1)for(const[a,c,s]of dust(p.who)){const m=rnd(a*31+c,p.i),q=cl(e*1.5-m*.4);if(q>=1)continue;g.globalAlpha=1-q;g.fillStyle=s;g.fillRect(x+(a-CX)*Z+q*(6+m*30),y+(c-GY-HEAD)*Z-q*(6+rnd(c,a)*34),Z,Z)}g.globalAlpha=1});
+ g.fillStyle=C.rail;g.fillRect(L,Y,RR-L,4);g.fillStyle=C.ink;g.fillRect(L,Y,X(v)-L,4);for(let s=0;s<=DUR;s+=sm?10:5)txt(ts(s),s>0&&X(s)>RR-16?RR:X(s),H-4,13,C.tick,s===0?'left':X(s)>RR-16?'right':'center');
+ /* one square for every viewer who left */
+ const q=sm?6:7,col={};LEFT.forEach(p=>{const c=Math.floor(p.left_s),n=col[c]=(col[c]??-1)+1,u=cl((t-p.end-.15)/.4);if(!u)return;g.globalAlpha=u;g.fillStyle=C.left;g.fillRect(X(c+.5)-q/2,Y+18+n*(q+2)-(1-u)*14,q,q)});g.globalAlpha=1;
+ R.critics.forEach(c=>{if(c.at_s!=null)badge(c,c===picked)});
+ /* the handle shows only while you point at the line, drag it or reach it with the keyboard */
+ if(grab||seek.matches(':hover,:focus-visible')){g.fillStyle=C.ink;g.beginPath();g.arc(X(v),Y+2,8,0,7);g.fill()}
+ finale(t);if(t<END)[...SAY].sort((a,b)=>a.y-b.y).forEach(m=>bubble(m,t));
+ words(t,v);bots.forEach(([c,k],i)=>{const h=k.getContext('2d');h.clearRect(0,0,k.width,k.height);h.drawImage(sprite(c.who,bob(i)(clock)),0,0)})}
+/* ---- the chat: messages, and a quiet line when somebody leaves ---- */
+const INK=['#ffab6b','#9fb8ff','#ffd0a6','#7fd0ff','#ff9472','#c3cef0','#ffc24d'];let FEED=[];function feed(){FEED=[...SAY.map(m=>({a:m.a+DOTS,p:m.p,text:m.text})),...LEFT.map(p=>({a:p.end,p}))].sort((x,y)=>x.a-y.a);shown=-1;log.replaceChildren()}
+function message(m){const li=el('li',m.text?'':'gone');if(!m.text)return li;const k=head(m.p.who),p=el('p'),b=el('b','',CAST[m.p.who][0]);k.setAttribute('aria-hidden','true');b.style.color=INK[Object.keys(CAST).indexOf(m.p.who)];p.append(b,': '+m.text);li.append(k,p);return li}
+/* agents who leave one after the other share a line */
+const lines=n=>FEED.slice(0,n).reduce((o,m)=>{const l=o.at(-1);if(!m.text&&l&&!l.m.text)l.n++;else o.push({m,n:1});return o},[]);
+function words(t,v){set($('.now'),`${ts(v)} / ${ts(DUR)}`);set($('.count span'),`${total-LEFT.filter(p=>t>=p.end).length} watching`);if(!grab)seek.value=v;seek.setAttribute('aria-valuetext',ts(v));
+ const n=FEED.filter(m=>m.a<=t).length,name=run?'Pause':t>=END?'Play again':'Play',play=$('.play');if(play.title!==name){play.title=name;play.setAttribute('aria-label',name);play.querySelector('path').setAttribute('d',run?'M3 2h4v14H3zM11 2h4v14h-4z':'M4 1.5v15l12-7.5z')}
+ const follow=log.scrollHeight-log.scrollTop-log.clientHeight<24;if(n===shown)return;shown=n;const want=lines(n);while(log.children.length>want.length)log.lastChild.remove();want.forEach((l,i)=>{const li=log.children[i]??log.appendChild(message(l.m));if(!l.m.text)set(li,l.n>1?l.n+' agents left':CAST[l.m.p.who][0]+' left')});if(follow)log.scrollTop=log.scrollHeight}
+/* ---- the critics, in their own card ---- */
+const more=el('div','more');more.setAttribute('aria-live','polite');
+const bots=R.critics.map((c,i)=>{const b=el('button','critic'),k=canvas(UW*RES,UH*RES);b.type='button';k.setAttribute('aria-hidden','true');b.append(k,el('b','',c.name),el('span','',c.short));b.onclick=()=>pick(c);row.append(b);return[c,k,b]});row.append(more);
+function show(s){run=false;pos=at(s);$('.screen').scrollIntoView({block:'center',behavior:still?'auto':'smooth'})}
+function pick(c){picked=c;const fill=s=>s.replace('{near}',near(c.at_s)).replace('{total}',total),a=el('div'),f=el('div','fix');a.append(el('p','',fill(c.sees)),el('p','',fill(c.says)));
+ if(c.fix){const h=el('b','','Fix at ');if(c.at_s!=null){const t=el('button','',ts(c.at_s));t.type='button';t.setAttribute('aria-label','Show '+ts(c.at_s)+' in the video');t.onclick=()=>show(c.at_s);h.append(t)}else h.textContent='Fix';f.append(h,el('p','',c.fix))}more.replaceChildren(a,f);
+ bots.forEach(([o,,b])=>b.setAttribute('aria-expanded',o===c));order()}
+/* on narrow screens the text opens right under its critic */
+function order(){const b=W<560&&bots.find(([c])=>c===picked)?.[2];if(b){if(b.nextSibling!==more)b.after(more)}else if(row.lastChild!==more)row.append(more)}
+/* ---- running ---- */
+$('.play').onclick=()=>{if(!run&&pos>=END)pos=0;run=!run};
+seek.max=DUR;let resume=false;seek.oninput=()=>{if(!grab){grab=true;resume=run}run=false;const v=+seek.value;pos=v>=DUR?END:at(v)};
+seek.onchange=()=>{grab=false;run=resume&&pos<END;resume=false;const c=R.critics.find(c=>c.at_s!=null&&Math.abs(X(c.at_s)-X(+seek.value))<11);if(c){pick(c);run=false;pos=at(c.at_s)}};
+let last=0;const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;if(cv.clientWidth!==W){layout();order()}if(run&&(pos+=dt)>=FIN){pos=FIN;run=false}if(pos>=END&&!ended){ended=true;opt.onDone?.()}scene(pos,now/1000)};
+if(still||opt.done)pos=FIN;else run=true;pick(R.critics[0]);
+(function loop(){frame(performance.now());requestAnimationFrame(loop)})();
+return{hold:t=>{run=false;pos=Math.min(t,FIN);frame(performance.now())},theme,at,show,get pos(){return pos},get running(){return run},times:{END,FIN},counts:{total,left:LEFT.length,rate:RATE,when:WHEN,near:near(17.5)},bubbles:SAY}}
+</script>
