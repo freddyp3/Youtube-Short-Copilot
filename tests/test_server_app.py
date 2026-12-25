@@ -790,7 +790,7 @@ def test_the_connector_icon_is_public_and_named_in_the_server_info(env):
         assert c.post("/icon.png").status_code == 405 and c.get("/assets/icon.png").status_code == 404
         home = c.get("/")
         assert home.status_code == 200 and 'rel="icon" href="/favicon.ico?v=' in home.text
-        assert re.findall(r"<script[^>]*>", home.text) == [f'<script src="/{n}.js?v={pages.ASSET_VERSION}" defer>' for n in ("copy", "scene")], "its own two and nothing inline"
+        assert re.findall(r"<script[^>]*>", home.text) == [f'<script src="/scene.js?v={pages.ASSET_VERSION}">', f'<script src="/copy.js?v={pages.ASSET_VERSION}" defer>'], "its own two and nothing inline"
         assert "img-src 'self'" in home.headers["content-security-policy"]
         assert "script-src 'self'" in home.headers["content-security-policy"]
         assert home.headers["x-frame-options"] == "DENY"

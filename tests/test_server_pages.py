@@ -60,7 +60,7 @@ def test_only_this_site_may_frame_the_demo(tmp_path):
 def test_the_phone_plays_a_short_that_can_be_asked_for_in_parts(tmp_path):
     with client_of(Env(tmp_path)) as c:
         home, whole, part = c.get("/"), c.get("/short.mp4"), c.get("/short.mp4", headers={"Range": "bytes=0-99"})
-    assert 'src="/short.mp4" muted autoplay loop playsinline' in home.text and "media-src 'self'" in home.headers["content-security-policy"]
+    assert 'src="/short.mp4" poster="/short.jpg" muted autoplay loop playsinline' in home.text and "media-src 'self'" in home.headers["content-security-policy"]
     assert whole.headers["content-type"] == "video/mp4" and len(whole.content) > 100_000
     assert part.status_code == 206 and len(part.content) == 100
 
@@ -70,3 +70,11 @@ def test_the_review_on_the_landing_page_does_not_scroll_by_itself(tmp_path):
         inside, alone, script = c.get("/demo?embed").text, c.get("/demo").text, c.get("/copy.js").text
     assert "main{display:flow-root}html.fits,main .room .log{overflow:hidden}main .room .log{overscroll-behavior:auto}" in inside and "html.fits" not in alone
     assert "classList.add('fits')" in script
+
+
+def test_the_bots_and_the_page_appear_together(tmp_path):
+    with client_of(Env(tmp_path)) as c:
+        home, script, poster = c.get("/").text, c.get("/scene.js").text, c.get("/short.jpg")
+    head = home.split("</head>")[0]
+    assert '<script src="/scene.js?v=' in head and 'rel="preload" as="image" href="/short.jpg"' in head and poster.headers["content-type"] == "image/jpeg"
+    assert "classList.add('arriving')" in script and "setTimeout(show,1200)" in script and "'load',start" not in script

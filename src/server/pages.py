@@ -95,7 +95,7 @@ def bots(*who: str, size: int = 88, hop: bool = False, cls: str = "") -> str:
 ASSET_VERSION = hashlib.sha256(COPY_JS + b"".join((Path(__file__).parent / "assets" / n).read_bytes() for n in ("swarm_bots.js", "swarm_living.js"))).hexdigest()[:8]
 EXTRA_STYLE = (
     # the phone stands on the line above the steps; the bots (swarm_living.js) walk on that line, on the phone and on the address box
-    "#world{position:absolute;left:0;top:0;pointer-events:none;z-index:5}body.over{cursor:grab}body.held{cursor:grabbing;user-select:none;-webkit-user-select:none}.home-split{grid-template-columns:minmax(0,1fr) 264px;gap:80px;align-items:end}.home-split>div:first-child{padding-bottom:142px}.home-title{text-wrap:balance}.home-main .lede{max-width:min(25rem,calc(100% - 76px))}.steps-strip{margin-top:0}.phone{position:relative;width:264px;height:552px;border-radius:45px;background:#0c0d10;padding:9px;box-shadow:0 0 0 2px #3b3f49,0 24px 50px -18px rgba(26,34,56,.45);transform-origin:50% 100%}.phone:before,.phone:after{content:\"\";position:absolute;width:3px;background:#3b3f49;border-radius:2px}.phone:before{left:-4px;top:120px;height:46px}.phone:after{right:-4px;top:140px;height:70px}.screen{position:relative;width:100%;height:100%;border-radius:37px;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;touch-action:manipulation}.screen video{width:100%;height:100%;object-fit:cover;display:block}.ph-island{position:absolute;top:10px;left:50%;width:78px;height:22px;margin-left:-39px;border-radius:12px;background:#000}.ph-bar{position:absolute;left:0;bottom:0;height:3px;background:#ff3d3d;width:0}.ph-fast{position:absolute;top:44px;left:50%;translate:-50% 0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:20px;opacity:0;transition:opacity .2s}.ph-fast.on{opacity:1}.ph-like{position:absolute;right:6px;bottom:80px;border:0;background:none;padding:6px;color:#fff;font:600 12px system-ui;text-align:center;cursor:pointer;transition:transform .15s}.ph-like:active{transform:scale(.82)}.ph-like:focus-visible{outline:2px solid #fff;border-radius:10px}.ph-like svg{display:block;width:30px;height:30px;margin:auto;fill:#fff;transition:fill .2s}.ph-like.on svg{fill:#ff3d5a}.ph-heart{position:absolute;width:84px;height:84px;fill:#ff3d5a;left:50%;top:44%;margin:-42px;pointer-events:none}.home-demo{display:block;width:100%;height:1500px;border:0}"
+    ".ed-shell{transition:opacity .28s ease-out}.arriving .ed-shell{opacity:0}#world{position:absolute;left:0;top:0;pointer-events:none;z-index:5}body.over{cursor:grab}body.held{cursor:grabbing;user-select:none;-webkit-user-select:none}.home-split{grid-template-columns:minmax(0,1fr) 264px;gap:80px;align-items:end}.home-split>div:first-child{padding-bottom:142px}.home-title{text-wrap:balance}.home-main .lede{max-width:min(25rem,calc(100% - 76px))}.steps-strip{margin-top:0}.phone{position:relative;width:264px;height:552px;border-radius:45px;background:#0c0d10;padding:9px;box-shadow:0 0 0 2px #3b3f49,0 24px 50px -18px rgba(26,34,56,.45);transform-origin:50% 100%}.phone:before,.phone:after{content:\"\";position:absolute;width:3px;background:#3b3f49;border-radius:2px}.phone:before{left:-4px;top:120px;height:46px}.phone:after{right:-4px;top:140px;height:70px}.screen{position:relative;width:100%;height:100%;border-radius:37px;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;touch-action:manipulation}.screen video{width:100%;height:100%;object-fit:cover;display:block}.ph-island{position:absolute;top:10px;left:50%;width:78px;height:22px;margin-left:-39px;border-radius:12px;background:#000}.ph-bar{position:absolute;left:0;bottom:0;height:3px;background:#ff3d3d;width:0}.ph-fast{position:absolute;top:44px;left:50%;translate:-50% 0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:20px;opacity:0;transition:opacity .2s}.ph-fast.on{opacity:1}.ph-like{position:absolute;right:6px;bottom:80px;border:0;background:none;padding:6px;color:#fff;font:600 12px system-ui;text-align:center;cursor:pointer;transition:transform .15s}.ph-like:active{transform:scale(.82)}.ph-like:focus-visible{outline:2px solid #fff;border-radius:10px}.ph-like svg{display:block;width:30px;height:30px;margin:auto;fill:#fff;transition:fill .2s}.ph-like.on svg{fill:#ff3d5a}.ph-heart{position:absolute;width:84px;height:84px;fill:#ff3d5a;left:50%;top:44%;margin:-42px;pointer-events:none}.home-demo{display:block;width:100%;height:1500px;border:0}"
     ".story{margin-top:72px;padding-top:64px;border-top:1px solid var(--line)}.story-lead{margin:0 auto;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.025em;text-align:center}"
     ".story-me{display:table;margin:56px 0 0 auto;max-width:260px;background:#e9ecf4;border-radius:20px;padding:8px}.story-me img{display:block;width:100%;height:auto;border-radius:14px}"
     ".story p{margin:0;font-size:17px;line-height:1.5;color:var(--ink)}.story-me p{padding:10px 8px 6px}.story-it{position:relative;margin:48px 0 40px;min-height:26px}"
@@ -136,7 +136,7 @@ def _format_containers(containers: tuple[str, ...] | list[str]) -> str:
 
 
 def editorial_page(title: str, active: str, main_html: str, style: str, *,
-                   home_mode: bool = False, extra_body: str = "") -> str:
+                   home_mode: bool = False, extra_body: str = "", extra_head: str = "") -> str:
     """Shared light-only open-canvas wrapper for ``/``, ``/docs``, and ``/privacy``."""
     def nav_link(href: str, label: str, key: str) -> str:
         cls = ' class="active"' if active == key else ""
@@ -146,7 +146,7 @@ def editorial_page(title: str, active: str, main_html: str, style: str, *,
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
-        f'{ICON_LINKS}<style>{style}{BOT_STYLE}{EXTRA_STYLE}</style></head><body>'
+        f'{ICON_LINKS}<style>{style}{BOT_STYLE}{EXTRA_STYLE}</style>{extra_head}</head><body>'
         '<div class="ed-shell">'
         '<header class="ed-nav">'
         f'<a class="brand-link" href="/">{BRAND_26}<span>YouTube Short Copilot</span></a>'
@@ -177,7 +177,7 @@ def home_body(base_url: str, cfg) -> str:
         f'{_mcp_strip(mcp)}'
         '<p class="ed-note">Claude &rarr; Settings &rarr; Connectors &middot; <a href="/docs">Setup guide</a></p>'
         '</div>'
-        '<div class="phone"><div class="screen"><video src="/short.mp4" muted autoplay loop playsinline aria-label="A Brawl Stars Short"></video><div class="ph-island"></div><div class="ph-fast">2x</div>'
+        '<div class="phone"><div class="screen"><video src="/short.mp4" poster="/short.jpg" muted autoplay loop playsinline aria-label="A Brawl Stars Short"></video><div class="ph-island"></div><div class="ph-fast">2x</div>'
         f'<button type="button" class="ph-like" aria-label="Like">{ICON_HEART}<span>Like</span></button><div class="ph-bar"></div></div></div>'
         '</div>'
         '<canvas id="world" aria-hidden="true"></canvas>'
@@ -210,7 +210,9 @@ def home_response(base_url: str, cfg, style: str, security_headers: dict) -> Res
         home_body(base_url, cfg),
         style,
         home_mode=True,
-        extra_body=f'<script src="/copy.js?v={ASSET_VERSION}" defer></script><script src="/scene.js?v={ASSET_VERSION}" defer></script>',
+        # in the head on purpose: the page waits for the bots, so that everything appears together (swarm_living.js)
+        extra_head=f'<link rel="preload" as="image" href="/short.jpg"><script src="/scene.js?v={ASSET_VERSION}"></script>',
+        extra_body=f'<script src="/copy.js?v={ASSET_VERSION}" defer></script>',
     )
     return _html_response(body, security_headers, script_src="'self'")
 

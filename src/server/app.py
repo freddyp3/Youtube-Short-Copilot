@@ -1415,7 +1415,7 @@ ICON_FILES = {"/icon.png": ("icon.png", "image/png"), "/apple-touch-icon.png": (
               "/icon.svg": ("icon.svg", "image/svg+xml"), "/favicon.svg": ("icon.svg", "image/svg+xml"),
               "/favicon.ico": ("favicon.ico", "image/x-icon"),
               "/room.jpg": ("room.jpg", "image/jpeg"), "/architecture.png": ("architecture.png", "image/png"),
-              "/clip.jpg": ("clip.jpg", "image/jpeg"),
+              "/clip.jpg": ("clip.jpg", "image/jpeg"), "/short.jpg": ("short.jpg", "image/jpeg"),
               **{f"/bots/{b}.webp": (f"bots/{b}.webp", "image/webp") for b in pages.BOTS}}
 
 
