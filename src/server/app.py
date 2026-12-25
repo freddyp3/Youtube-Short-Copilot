@@ -851,45 +851,38 @@ PAY_MODES = ("free", "key")
 TITLE_UPLOAD, TITLE_CHOOSE = "Upload your draft Short", "Upload a draft"
 
 
-def _wizard_html(
-    title: str,
-    *,
-    progress_pct: int = 100,
-    eyebrow: str | None = None,
-    heading_html: str | None = None,
-    lede_html: str = "",
-    main_extra: str = "",
-    note_text: str | None = None,
-    alt_html: str = "",
-    cta_html: str = "",
-    left_ctrl: str = "",
-    right_label: str = "",
-) -> str:
-    """Three-band open-canvas wizard shell used by the upload and OAuth flows."""
-    pct = max(0, min(100, int(progress_pct)))
-    rail = (
-        '<div class="col">'
-        f'<div class="logo-row">{BRAND_48}</div>'
-        '<div class="rail">'
-        f'<div class="rail-l">{left_ctrl}</div>'
-        f'<div class="rail-c"><div class="prog" aria-label="Progress"><div class="prog-fill" style="width:{pct}%"></div></div></div>'
-        f'<div class="rail-r">{html.escape(right_label)}</div>'
-        '</div></div>'
-    )
-    dock_bar = f'<div class="dock-bar"><div class="alt">{alt_html}</div><div>{cta_html}</div></div>' if (alt_html or cta_html) else ""
+WIZARD_STYLE = (
+    "body{background:radial-gradient(60rem 34rem at 50% -6rem,#ffe9d6 0,rgba(255,233,214,0) 70%),var(--bg)}"
+    ".wiz{justify-content:center;padding:32px 20px}.card{position:relative;width:100%;max-width:27.5rem;background:var(--surface);border-radius:24px;padding:34px 32px 30px;"
+    "box-shadow:0 1px 2px rgba(26,34,56,.06),0 18px 50px rgba(26,34,56,.10)}.crew{margin-bottom:-9px;position:relative;z-index:1}"
+    ".steps{display:flex;gap:6px;margin:0 0 18px}.steps i{height:5px;flex:1;border-radius:3px;background:var(--track)}.steps i.on{background:var(--brand)}"
+    ".card h1{font-size:28px;line-height:1.15;text-wrap:balance}.card .lede{font-size:15px;margin-top:10px}.card .cta{width:100%;height:50px;justify-content:center;border-radius:14px;font-size:16px;font-weight:600;margin-top:24px}"
+    ".card .rows{border:0;margin-top:22px;display:grid;gap:12px}.card .row-btn{border:1.5px solid var(--line);border-radius:16px;padding:18px;background:var(--surface)}.card .row-btn:hover{border-color:var(--brand);background:#fff7ed}"
+    ".card .drop{border-width:2px;border-radius:18px;padding:26px 18px;text-align:center;background:#fffaf5;border-color:#fdba74}.card .drop input[type=file]{font-size:14px}.card .scope-list{border:0;margin-top:20px;display:grid;gap:10px}"
+    ".card .scope{border:0;background:var(--bg);border-radius:14px;padding:13px 15px;color:var(--ink)}.card .msg.bad{border-radius:12px}.under{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;font-size:13px;color:var(--muted)}"
+    ".under .ghost{margin-left:-10px}.brand-row{display:flex;align-items:center;justify-content:center;gap:9px;margin-top:26px;color:var(--ink-2);font-size:13.5px;font-weight:600}.brand-row svg{width:22px;height:22px}"
+    ".wiz>.note{max-width:26rem;margin-top:14px}.who{margin:0 0 14px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}"
+    "@media (max-width:480px){.card{padding:28px 22px 24px}.card h1{font-size:25px}}"
+)
+WIZARD_HEADERS = {**SECURITY_HEADERS, "Content-Security-Policy": SECURITY_HEADERS["Content-Security-Policy"].replace("default-src 'none'", "default-src 'none'; img-src 'self'")}
+
+
+def _wizard_html(title: str, *, step: tuple[int, int] | None = None, heading_html: str | None = None, lede_html: str = "", main_extra: str = "",
+                 note_text: str | None = None, alt_html: str = "", cta_html: str = "", left_ctrl: str = "", right_label: str = "",
+                 crew: tuple[str, ...] = ("casual",), happy: bool = False) -> str:
+    """One card with some of the swarm standing on it: every page of the upload and the sign-in flow. No scripts."""
+    steps = f'<div class="steps" role="img" aria-label="Step {step[0]} of {step[1]}">' + "".join(
+        f'<i{" class=on" if k < step[0] else ""}></i>' for k in range(step[1])) + "</div>" if step else ""
+    who = f'<p class="who">{html.escape(right_label)}</p>' if right_label else ""
+    under = f'<div class="under"><div>{left_ctrl}</div><div>{alt_html}</div></div>' if left_ctrl or alt_html else ""
     note = f'<p class="note">{html.escape(note_text, quote=False)}</p>' if note_text else ""
-    dock = f'<footer class="dock">{note}{dock_bar}</footer>' if (note or dock_bar) else ""
-    eyebrow_html = f'<p class="eyebrow">{html.escape(eyebrow)}</p>' if eyebrow else ""
-    heading = f'<h1>{html.escape(title) if heading_html is None else heading_html}</h1>'
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
-        f'<style>{STYLE}</style></head><body>'
-        '<div class="wiz">'
-        f'{rail}'
-        f'<main class="wiz-main">{eyebrow_html}{heading}{lede_html}{main_extra}</main>'
-        f'{dock}'
-        '</div></body></html>'
+        f'<style>{STYLE}{pages.BOT_STYLE}{WIZARD_STYLE}</style></head><body><div class="wiz">'
+        f'{pages.bots(*crew, size=104 if len(crew) < 3 else 92, hop=happy, cls="crew")}'
+        f'<main class="card">{steps}{who}<h1>{html.escape(title) if heading_html is None else heading_html}</h1>{lede_html}{main_extra}{cta_html}{under}</main>{note}'
+        f'<div class="brand-row">{BRAND_48}<span>YouTube Short Copilot</span></div></div></body></html>'
     )
 
 
@@ -949,52 +942,28 @@ def page(status: int, message: str | None = None, form: str | None = None, extra
     said = html.escape(message, quote=False) if message else ""
     foot_note = (f"Your video is deleted from the server as soon as the analysis is finished. Small still pictures stay with the review for "
                  f"{cfg.RESULT_TTL_S // 86400} days.") if foot else None
+    msg_html = f'<p class="msg bad" role="alert">{said}</p>' if message else ""
+    extra_html = f'<p class="hint">{html.escape(extra, quote=False)}</p>' if extra else ""
     if message and status < 300:
-        body = _wizard_html(
-            "Upload received",
-            progress_pct=100,
-            heading_html=f'<span class="done-head">{ICON_CHECK_CIRCLE}<span>Draft uploaded</span></span>',
-            lede_html=f'<p class="lede">{said}</p>',
-            note_text=foot_note,
-        )
+        body = _wizard_html("Upload received", step=(2, 2), heading_html="The swarm has your Short", lede_html=f'<p class="lede">{said}</p>',
+                            note_text=foot_note, crew=("fan", "casual", "laugh"), happy=True)
     elif back and form is not None:
-        heading = "Upload with your Gemini key" if pay == "key" else title
-        msg_html = f'<p class="msg bad">{said}</p>' if message else ""
-        extra_html = f'<p class="hint">{html.escape(extra, quote=False)}</p>' if extra else ""
-        alt = (
-            '<button class="alt-btn" form="switch" formnovalidate>Use free upload</button>'
-            if pay == "key"
-            else '<button class="alt-btn" form="switch" formnovalidate>Own Gemini key?</button>'
-        )
         body = _wizard_html(
-            title,
-            progress_pct=100,
-            eyebrow="2 / 2",
-            heading_html=html.escape(heading),
-            main_extra=msg_html + extra_html + form,
-            note_text=foot_note,
-            alt_html=alt,
+            title, step=(2, 2), heading_html=html.escape("Upload with your Gemini key" if pay == "key" else title), main_extra=msg_html + extra_html + form, note_text=foot_note,
+            alt_html=f'<button class="alt-btn" form="switch" formnovalidate>{"Use free upload" if pay == "key" else "Own Gemini key?"}</button>',
             cta_html=f'<button class="cta" type="submit" form="up">{ICON_UPLOAD}Upload</button>',
-            left_ctrl=f'<button class="ghost" form="back" formnovalidate>{ICON_BACK}<span>Back</span></button>',
-        )
+            left_ctrl=f'<button class="ghost" form="back" formnovalidate>{ICON_BACK}<span>Back</span></button>', crew=("newbie",) if message else ("ending", "impatient"))
     elif form is not None and status < 400:
-        ttl_min = max(1, cfg.UPLOAD_TTL_S // 60)
-        body = _wizard_html(
-            title,
-            progress_pct=50,
-            eyebrow="1 / 2",
-            main_extra=form,
-            note_text=f"One-time link · expires in {ttl_min} min",
-        )
+        body = _wizard_html(title, step=(1, 2), lede_html=_note("The swarm can’t wait to see it. How do you want to send it?"), main_extra=form,
+                            note_text=f"One-time link · expires in {max(1, cfg.UPLOAD_TTL_S // 60)} min", crew=("impatient", "casual", "fan"))
     else:
-        msg_html = f'<p class="msg bad">{said}</p>' if message else ""
-        extra_html = f'<p class="hint">{html.escape(extra, quote=False)}</p>' if extra else ""
-        body = _wizard_html(title, progress_pct=100, main_extra=msg_html + extra_html, note_text=foot_note)
-    return Response(body, status_code=status, media_type="text/html; charset=utf-8", headers=SECURITY_HEADERS)
+        body = _wizard_html(title, main_extra=msg_html + extra_html, note_text=foot_note, crew=("newbie",))
+    return Response(body, status_code=status, media_type="text/html; charset=utf-8", headers=WIZARD_HEADERS)
 
 
-def plain(status: int, message: str) -> Response:
-    return Response(message + "\n", status_code=status, media_type="text/plain; charset=utf-8", headers=SECURITY_HEADERS)
+def link_gone() -> Response:
+    """The same friendly answer for a link that is used up, expired or was never one."""
+    return Response(_wizard_html("This link is used up", lede_html=_note(MSG_LINK_GONE), crew=("newbie",)), status_code=404, media_type="text/html; charset=utf-8", headers=WIZARD_HEADERS)
 
 
 def limit_message(exc: LimitReached, cfg: config.Config) -> str:
@@ -1117,7 +1086,7 @@ def upload_routes(state: AppState) -> list[Route]:
         info.route = "/u/{upload_id}"
         if await is_open(request) is None:
             info.outcome = "not_found"
-            return plain(404, MSG_LINK_GONE)
+            return link_gone()
         pay = request.query_params.get("pay")
         if pay not in PAY_MODES:
             info.outcome = "choose"
@@ -1131,7 +1100,7 @@ def upload_routes(state: AppState) -> list[Route]:
         upload_id = await is_open(request)
         if upload_id is None:
             info.outcome = "not_found"
-            return plain(404, MSG_LINK_GONE)
+            return link_gone()
         pay = request.query_params.get("pay")
         kind, options = parse_options_header(request.headers.get("content-type", ""))
         boundary = options.get(b"boundary", b"")
@@ -1147,7 +1116,7 @@ def upload_routes(state: AppState) -> list[Route]:
             draft = await thread(store.claim_upload, upload_id)
         except UploadUnavailable:
             info.outcome = "not_found"
-            return plain(404, MSG_LINK_GONE)
+            return link_gone()
         info.token_id = draft.token_id
         dest = cfg.UPLOAD_DIR / draft.id
         form = UploadForm(boundary)
@@ -1248,22 +1217,13 @@ async def _read_bounded_body(request: Request, max_bytes: int) -> bytes | None:
     return bytes(buf)
 
 
-def sign_in_page(status: int, title: str, inner: str, form_origin: str | None = None, *,
-                 lede_html: str = "", alt_html: str = "", cta_html: str = "", left_ctrl: str = "",
-                 right_label: str = "", progress_pct: int = 100) -> Response:
+def sign_in_page(status: int, title: str, inner: str, form_origin: str | None = None, *, lede_html: str = "", alt_html: str = "", cta_html: str = "",
+                 left_ctrl: str = "", right_label: str = "", step: tuple[int, int] | None = None, crew: tuple[str, ...] | None = None, happy: bool = False) -> Response:
     """A page of the sign-in flow, in the look of the upload pages. ``inner`` is trusted HTML (escape what goes
     into it); ``form_origin`` is the one other origin the page's form may redirect to."""
-    body = _wizard_html(
-        title,
-        progress_pct=progress_pct,
-        lede_html=lede_html,
-        main_extra=inner,
-        alt_html=alt_html,
-        cta_html=cta_html,
-        left_ctrl=left_ctrl,
-        right_label=right_label,
-    )
-    headers = dict(SECURITY_HEADERS)
+    body = _wizard_html(title, step=step, lede_html=lede_html, main_extra=inner, alt_html=alt_html, cta_html=cta_html, left_ctrl=left_ctrl, right_label=right_label,
+                        crew=crew or (("newbie",) if status >= 400 else ("casual",)), happy=happy)
+    headers = dict(WIZARD_HEADERS)
     if form_origin:
         headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
             "form-action 'self'", f"form-action 'self' {form_origin}")
@@ -1310,10 +1270,10 @@ def sign_in_routes(state: AppState) -> list[Route]:
         if new and user.status == "pending" and state.notifier is not None:
             state.notifier.signup(user)
         if user.status == "blocked":
-            return sign_in_page(403, "No access", _note(MSG_BLOCKED), right_label=user.email)
+            return sign_in_page(403, "No access", _note(MSG_BLOCKED), right_label=user.email, crew=("referee",))
         if user.status == "pending":
             return sign_in_page(200, "Waiting for approval", _signed_in(user.email) + _note(MSG_WAITING),
-                                right_label=user.email, progress_pct=50)
+                                step=(1, 2), crew=("doubter", "pacing"))
         client = await provider.get_client(client_id)
         if client is None:
             info.outcome = "bad_state"
@@ -1335,7 +1295,8 @@ def sign_in_routes(state: AppState) -> list[Route]:
             f"Connect {name}?",
             scopes,
             form_origin=f"{target.scheme}://{target.netloc}" if target.netloc else f"{target.scheme}:",
-            lede_html=_note(f"{name} can check your draft Shorts and read the results."),
+            lede_html=_note(f"Then the swarm is one message away. {name} can check your draft Shorts and read the results."),
+            step=(2, 2), crew=("fan", "newbie", "gamer"),
             alt_html=f"Returns to {dest}",
             cta_html=f'<button class="cta" name="choice" value="allow" form="consent">{CLAUDE_SM}Allow</button>',
             left_ctrl=f'<button class="ghost" name="choice" value="deny" form="consent">{ICON_BACK}<span>Cancel</span></button>',
@@ -1422,7 +1383,7 @@ def approve_routes(state: AppState) -> list[Route]:
             info.outcome = "not_pending:" + user.status
             return sign_in_page(200, f"Already {user.status}", describe(user))
         info.outcome = "approved"
-        return sign_in_page(200, "Approved", describe(user) + _note("They can connect now."))
+        return sign_in_page(200, "Approved", describe(user) + _note("They can connect now."), crew=("fan", "laugh"), happy=True)
 
     return [Route(notify.APPROVE_PATH, show, methods=["GET"]), Route(notify.APPROVE_PATH, approve, methods=["POST"])]
 
@@ -1458,7 +1419,8 @@ ICON_FILES = {"/icon.png": ("icon.png", "image/png"), "/apple-touch-icon.png": (
               "/icon.svg": ("icon.svg", "image/svg+xml"), "/favicon.svg": ("icon.svg", "image/svg+xml"),
               "/favicon.ico": ("favicon.ico", "image/x-icon"),
               "/room.jpg": ("room.jpg", "image/jpeg"), "/architecture.png": ("architecture.png", "image/png"),
-              "/scene.jpg": ("scene.jpg", "image/jpeg")}
+              "/scene.jpg": ("scene.jpg", "image/jpeg"), "/clip.jpg": ("clip.jpg", "image/jpeg"),
+              **{f"/bots/{b}.webp": (f"bots/{b}.webp", "image/webp") for b in pages.BOTS}}
 
 
 def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[Route]:

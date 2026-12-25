@@ -61,20 +61,55 @@ COPY_JS = (
     b"function fit(){var d=f.contentDocument,m=d&&d.querySelector('main');if(!m)return;"
     b"new ResizeObserver(function(){f.style.height=Math.ceil(m.getBoundingClientRect().height)+'px';}).observe(m);}"
     b"f.addEventListener('load',fit);"
-    b"var o=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;o.unobserve(e.target);e.target.classList.add('in');"
-    b"if(e.target===f)f.src=f.getAttribute('data-src');});},{rootMargin:'0px 0px -22% 0px'});"
-    b"document.querySelectorAll('.reveal').forEach(function(e){o.observe(e);});})();"
+    b"var parts=[].slice.call(document.querySelectorAll('.reveal')),busy=false,going=false;"
+    b"function step(){busy=false;var h=innerHeight;parts.forEach(function(e){var top=e.offsetTop,p=e.offsetParent;while(p){top+=p.offsetTop;p=p.offsetParent;}"
+    b"var u=(h*.96-(top-scrollY))/(h*.34);u=Math.max(0,Math.min(1,u));if(e.now!==1&&u!==e.now){e.now=Math.max(e.now||0,u);e.style.setProperty('--in',(e.now*e.now*(3-2*e.now)).toFixed(3));}"
+    b"if(e===f){if(top-scrollY<h*2&&!f.src)f.src=f.getAttribute('data-src');var w=f.contentWindow;if(u>.75&&!going&&w&&w.room){going=true;w.room.play();}}});}"
+    b"function ask(){if(!busy){busy=true;requestAnimationFrame(step);}}"
+    b"addEventListener('scroll',ask,{passive:true});addEventListener('resize',ask);f.addEventListener('load',function(){setTimeout(ask,300);setTimeout(ask,1200);});ask();})();"
 )
+
+BOTS = ("impatient", "newbie", "gamer", "casual", "laugh", "doubter", "fan", "hook", "pacing", "ending", "sound", "community", "referee")
+BOT_STYLE = (
+    ".bots{display:flex;align-items:flex-end;justify-content:center;pointer-events:none}"
+    ".bot{--w:88px;flex:none;width:var(--w);height:calc(var(--w)*.95);margin:0 -7px;background:0 0/calc(var(--w)*18) 100% no-repeat;animation:bot 1.72s steps(18) infinite}"
+    "@keyframes bot{to{background-position-x:calc(var(--w)*-18)}}.bot.hop{animation:bot 1.72s steps(18) infinite,hop 1.1s ease-in-out infinite}"
+    "@keyframes hop{0%,55%,100%{translate:0 0}28%{translate:0 -14px}}"
+    + "".join(f".b-{b}{{background-image:url(/bots/{b}.webp)}}" for b in BOTS)
+    + "@media (prefers-reduced-motion:reduce){.bot,.bot.hop{animation:none}}"
+)
+
+
+def bots(*who: str, size: int = 88, hop: bool = False, cls: str = "") -> str:
+    """A row of the swarm's characters. Decoration only, so screen readers skip it. Everyone starts at a different moment."""
+    return f'<div class="bots {cls}" aria-hidden="true">' + "".join(
+        f'<i class="bot b-{w}{" hop" if hop else ""}" style="--w:{size}px;animation-delay:-{i * .37 % 1.7:.2f}s"></i>' for i, w in enumerate(who)) + "</div>"
+
 
 # in the scripts' addresses, so a browser never runs yesterday's script with today's page
 ASSET_VERSION = hashlib.sha256(COPY_JS + b"".join((Path(__file__).parent / "assets" / n).read_bytes() for n in ("swarm_bots.js", "swarm_scene.js"))).hexdigest()[:8]
 EXTRA_STYLE = (
-    ".home-scene{display:block;width:100%;aspect-ratio:5/4}.home-demo{display:block;width:100%;height:1500px;border:0}"
-    ".story{padding-top:16vh}.story p{margin:0;font-size:17px;line-height:1.55;color:var(--ink)}.story .story-me{display:table;margin-left:auto;max-width:85%;background:#e9ecf4;border-radius:16px;padding:11px 18px}"
-    ".story .story-it{margin:26vh 0 24vh;max-width:36ch}.js .reveal{opacity:0;transform:translateY(28px);transition:opacity .6s ease-out,transform .6s cubic-bezier(.2,.9,.3,1)}.js .reveal.in{opacity:1;transform:none}"
-    "@media (prefers-reduced-motion:reduce){.js .reveal{opacity:1;transform:none}.story{padding-top:44px}.story .story-it{margin:20px 0}}"
+    # the canvas is larger than the player in it: these margins line the page up with the player, and the critics hang out below it
+    ".home-scene{display:block;width:108.7%;aspect-ratio:5/4;margin:-9.1% -4.35% -12.6%}.home-split{gap:64px}.steps-strip{margin-top:72px}.home-demo{display:block;width:100%;height:1500px;border:0}"
+    ".story{margin-top:72px;padding-top:64px;border-top:1px solid var(--line)}.story-lead{margin:0 auto;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.025em;text-align:center}"
+    ".story-me{display:table;margin:56px 0 0 auto;max-width:260px;background:#e9ecf4;border-radius:20px;padding:8px}.story-me img{display:block;width:100%;height:auto;border-radius:14px}"
+    ".story p{margin:0;font-size:17px;line-height:1.5;color:var(--ink)}.story-me p{padding:10px 8px 6px}.story-it{position:relative;margin:48px 0 40px;min-height:26px}"
+    ".dots{position:absolute;left:0;top:9px;display:flex;gap:6px;opacity:0}.dots i{width:8px;height:8px;border-radius:50%;background:#8a93a8;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}"
+    "@keyframes dot{0%,60%,100%{transform:none}30%{transform:translateY(-6px)}}"
+    # how far each part has come in (0 to 1) follows the scrolling itself; the script sets --in
+    ".js .reveal{--in:0;opacity:var(--in);transform:translateY(calc((1 - var(--in))*48px)) scale(calc(.96 + var(--in)*.04));transform-origin:50% 0;will-change:transform,opacity}"
+    ".js .story-me{transform-origin:100% 100%}.js .story-it{opacity:1;transform:none}.js .story-it p{opacity:clamp(0,calc((var(--in) - .55)*4),1);transform:translateY(calc((1 - var(--in))*14px))}"
+    ".js .story-it .dots{opacity:clamp(0,min(calc(var(--in)*8),calc((.6 - var(--in))*8)),1)}"
+    "@media (prefers-reduced-motion:reduce){.js .reveal{--in:1!important}.dots i{animation:none}}"
+    "@media (max-width:720px){.home-split{gap:44px}.story-lead{font-size:25px}}"
+    ".step-item{position:relative}.on-line{position:absolute;right:18px;top:-87px}.steps-strip{margin-top:96px!important}"
+    ".bye{margin:96px 0 24px;text-align:center}.bye h2{margin:18px 0 0;font-size:30px;font-weight:600;letter-spacing:-.025em}.bye .mcp-strip{max-width:26rem;margin:20px auto 0}"
+    ".ed-main.home-main{padding-top:64px}@media (max-width:720px){.ed-main.home-main{padding-top:36px}.step-item{padding-left:84px}.on-line{top:-6px;left:0;right:auto}.bye .bot{--w:64px!important;margin:0 -8px}}"
+    ".guide{list-style:none;margin:16px 0 0;padding:0!important;display:grid;gap:14px;max-width:none}.guide li{display:grid;grid-template-columns:84px 1fr;gap:18px;align-items:center;margin:0;"
+    "max-width:none;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 22px 16px 16px}.guide b{display:block;font-size:16px;color:var(--ink);font-weight:600}"
+    ".guide code{display:inline-block;margin-top:8px;font-size:14px;padding:7px 12px;border-radius:9px;overflow-wrap:anywhere}.title-row{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}"
     ".diagram{display:block;width:100%;height:auto;margin:10px 0 4px;border-radius:8px}"
-    ".nav-links a{white-space:nowrap}@media (max-width:520px){.nav-links{gap:16px}}"
+    ".brand-link span{white-space:nowrap}@media (max-width:440px){.brand-link span{display:none}}.nav-links a{white-space:nowrap}@media (max-width:520px){.nav-links{gap:16px}}"
 )
 
 
@@ -105,7 +140,7 @@ def editorial_page(title: str, active: str, main_html: str, style: str, *,
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
-        f'{ICON_LINKS}<style>{style}{EXTRA_STYLE}</style></head><body>'
+        f'{ICON_LINKS}<style>{style}{BOT_STYLE}{EXTRA_STYLE}</style></head><body>'
         '<div class="ed-shell">'
         '<header class="ed-nav">'
         f'<a class="brand-link" href="/">{BRAND_26}<span>YouTube Short Copilot</span></a>'
@@ -137,18 +172,24 @@ def home_body(base_url: str, cfg) -> str:
         '<canvas class="home-scene" id="scene" width="1000" height="800" role="img" aria-label="Little robots ride the graph of a video. Some leave at a drop until two critics cut the slow part out."></canvas>'
         '</div>'
         '<section class="steps-strip" aria-label="Workflow">'
-        '<div class="step-item"><span class="step-k mono">01 Connect</span>'
+        f'<div class="step-item">{bots("newbie", size=74, cls="on-line")}<span class="step-k mono">01 Connect</span>'
         '<p>Add the connector URL in Claude and sign in with Google.</p></div>'
-        '<div class="step-item"><span class="step-k mono">02 Upload</span>'
+        f'<div class="step-item">{bots("casual", size=74, cls="on-line")}<span class="step-k mono">02 Upload</span>'
         f'<p>Send an {cfg.MIN_DURATION_S:g}&ndash;{cfg.MAX_DURATION_S:g}s draft through a one-time link. The video is deleted right after.</p></div>'
-        '<div class="step-item"><span class="step-k mono">03 Fix</span>'
+        f'<div class="step-item">{bots("pacing", size=74, cls="on-line")}<span class="step-k mono">03 Fix</span>'
         '<p>See who swipes away and when, what the critics say, and what to change.</p></div>'
         '</section>'
-        '<section class="story" aria-label="Demo">'
-        '<p class="story-me reveal">I uploaded the draft. Is it ready to post?</p>'
-        '<p class="story-it reveal">I\u2019ll send in a swarm of AI agents to watch it first.</p>'
+        '<section class="story" id="story" aria-label="Demo">'
+        '<h2 class="story-lead reveal">See what a review looks like</h2>'
+        '<div class="story-me reveal"><img src="/clip.jpg" width="320" height="326" alt="A raw Brawl Stars clip"><p>Is my Short ready to post?</p></div>'
+        '<div class="story-it reveal"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><p>I\u2019ll send in a swarm of AI agents to watch it first.</p></div>'
         '<iframe class="home-demo reveal" id="demo" data-src="/demo?embed" title="Demo: a swarm reviews a Brawl Stars Short"></iframe>'
         '<noscript><p><a href="/demo">Watch the demo</a></p></noscript></section>'
+        f'<section class="bye reveal">{bots("impatient", "newbie", "fan", "casual", "laugh", "gamer", "doubter", size=96, hop=True)}'
+        '<h2>Your Short is next</h2>'
+        f'<div class="mcp-strip"><span class="mcp-url mono">{mcp}</span>'
+        f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL" title="Copy">{ICON_COPY}{ICON_CHECK}</button></div>'
+        '<p class="ed-note"><a href="/docs">Setup guide</a></p></section>'
     )
 
 
@@ -178,8 +219,14 @@ def docs_body(base_url: str, cfg) -> str:
     containers = _format_containers(cfg.ALLOWED_CONTAINERS)
     return (
         '<article class="ed-article">'
-        '<h1>How YouTube Short Copilot works</h1>'
+        f'<div class="title-row"><h1>How YouTube Short Copilot works</h1>{bots("pacing", "ending", size=80)}</div>'
         '<p class="lede">Checks a draft Brawl Stars YouTube Short in Claude before you post. <a href="/demo">Watch the demo</a>.</p>'
+        '<h2 id="setup">Set it up in a minute</h2>'
+        '<ol class="guide">'
+        f'<li>{bots("newbie", size=84)}<div><b>1. Add the connector</b>In Claude, open Settings &rarr; Connectors &rarr; Add custom connector and paste<br><code>{mcp}</code></div></li>'
+        f'<li>{bots("fan", size=84)}<div><b>2. Sign in with Google</b>Only your name and email, nothing from your YouTube channel. The owner lets new people in by hand, so the first time can take a little.</div></li>'
+        f'<li>{bots("casual", size=84)}<div><b>3. Ask Claude</b>&ldquo;Is my Short ready to post?&rdquo; You get a link for the video, and the swarm starts watching.</div></li>'
+        '</ol>'
         '<h2>What happens to a draft</h2>'
         '<img class="diagram" src="/architecture.png" width="1634" height="800" alt="A draft goes from Claude to the server. Gemini and FFmpeg describe it, trained models '
         'predict retention, a swarm of agents reviews it, and the review plays inside Claude.">'
@@ -189,11 +236,6 @@ def docs_body(base_url: str, cfg) -> str:
         '<li><b>Audience research.</b> Similar past Shorts, the real comments under them, and a web search by Claude for what the Brawl Stars community talks about right now.</li>'
         '<li><b>Simulate.</b> 21 AI viewers read the description and decide when to swipe. They are simulated, not real people.</li>'
         '<li><b>Review.</b> Five AI critics watch the video itself. A referee throws out fixes without evidence and ranks the rest.</li>'
-        '</ul>'
-        '<h2>Connect</h2>'
-        '<ul>'
-        f'<li>In Claude, open Settings &rarr; Connectors &rarr; Add custom connector and enter <code>{mcp}</code>.</li>'
-        '<li>Sign in with Google on first use (owner-approved), then ask Claude to check a draft.</li>'
         '</ul>'
         '<h2>Limits</h2>'
         '<ul>'
@@ -221,7 +263,7 @@ def privacy_body(contact: str | None, cfg) -> str:
     result_days = cfg.RESULT_TTL_S // 86400
     return (
         '<article class="ed-article">'
-        '<h1>Privacy policy</h1>'
+        f'<div class="title-row"><h1>Privacy policy</h1>{bots("doubter", size=84)}</div>'
         f'<p class="lede">YouTube Short Copilot &middot; Updated {UPDATED}</p>'
         '<h2>Account</h2>'
         '<ul>'

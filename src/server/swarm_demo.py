@@ -26,7 +26,7 @@ PLAYER = """
 const film = document.getElementById("film"), said = document.getElementById("said");
 const review = JSON.parse(document.getElementById("review").textContent);
 const start = () => { window.room = swarmRoom(document.querySelector(".room"), review, film,
-  { tag: review.tag, done: location.hash === "#done" });
+  { tag: review.tag, done: location.hash === "#done", wait: location.search === "?embed" });
   swarmReport(document.querySelector(".report"), review, film); };
 said.onclick = e => { const at = e.target.dataset?.at; if (at) window.room.show(+at); };
 if (film.complete) start(); else film.onload = start;  // not decode(): that can hang while the page is hidden

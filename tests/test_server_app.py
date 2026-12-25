@@ -21,6 +21,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from src.server import app as A, pages
+from src.server import pages as pages_mod
 from src.server import config, jobs, media, tools
 from src.tools.audience import brief as B
 
@@ -289,7 +290,7 @@ def test_sdk_client_speaks_to_the_server_over_http(tmp_path):
 # -------------------------------------------------------------------------------------------------------- upload page
 
 def assert_page_headers(r) -> None:
-    assert r.headers["content-security-policy"] == ("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+    assert r.headers["content-security-policy"] == ("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; "
                                                     "frame-ancestors 'none'")
     assert r.headers["x-frame-options"] == "DENY"
     assert r.headers["x-content-type-options"] == "nosniff"
@@ -305,8 +306,9 @@ def test_upload_pages_are_self_contained_and_have_the_security_headers(env):
     for r in pages.values():
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
         assert_page_headers(r)
-        for bad in ("http://", "https://", "//", "<script", "javascript:", "src=", "href=", "@import", "url(", "action="):
+        for bad in ("http://", "https://", "//", "<script", "javascript:", "src=", "href=", "@import", "action="):
             assert bad not in r.text, bad
+        assert set(re.findall(r"url\(([^)]*)\)", r.text)) == {f"/bots/{b}.webp" for b in pages_mod.BOTS}, "pictures only from this server"
         assert not re.search(r"\son\w+\s*=", r.text)
         assert env.token not in r.text and url.rsplit("/", 1)[1] not in r.text
     for pay in ("", "other"):                                                       # first page: who pays
@@ -334,14 +336,14 @@ def test_unknown_used_and_expired_links_get_a_plain_404(env, clips):
     with client_of(env) as c:
         for bad in ("A" * 43, "short", "x" * 70, "..%2F..%2Fetc"):
             r = c.get(f"/u/{bad}")
-            assert r.status_code == 404 and r.headers["content-type"].startswith("text/plain") and r.text.strip() == A.MSG_LINK_GONE
+            assert r.status_code == 404 and r.headers["content-type"].startswith("text/html") and A.MSG_LINK_GONE in r.text and "<form" not in r.text and "<script" not in r.text
             assert_page_headers(r)
             assert env.upload(c, f"/u/{bad}", clips["good"]).status_code == 404
         url = env.call(c, "start_draft")["upload_url"]
         env.t += env.cfg.UPLOAD_TTL_S + 1
         assert c.get(url.removeprefix(BASE)).status_code == 404
         r = env.upload(c, url, clips["good"])
-        assert r.status_code == 404 and r.text.strip() == A.MSG_LINK_GONE
+        assert r.status_code == 404 and A.MSG_LINK_GONE in r.text
         assert_page_headers(r)
     assert env.files() == [] and env.seen == []
 
@@ -379,7 +381,7 @@ def test_full_flow_upload_then_results(env, clips, tmp_path):
 
         assert c.get(start["upload_url"].removeprefix(BASE)).status_code == 404        # the link was used
         r = env.upload(c, start["upload_url"], clips["good"])
-        assert r.status_code == 404 and r.text.strip() == A.MSG_LINK_GONE
+        assert r.status_code == 404 and A.MSG_LINK_GONE in r.text
         usage = env.call(c, "get_draft_status", {"draft_id": start["draft_id"]})["usage"]
     assert env.seen == [{"api_key": None, "existed": True}] and env.files() == []
     assert usage["drafts_today"] == 1 and usage["drafts_left_today"] == 2
@@ -780,6 +782,10 @@ def test_the_connector_icon_is_public_and_named_in_the_server_info(env):
             r = c.get(path)
             assert r.status_code == 200 and r.headers["content-type"].startswith(mime) and len(r.content) > 100
             assert r.headers["x-content-type-options"] == "nosniff"
+        for b in pages.BOTS:
+            r = c.get(f"/bots/{b}.webp")
+            assert r.status_code == 200 and r.content[:4] == b"RIFF" and len(r.content) < 120_000
+        assert c.get("/bots/nobody.webp").status_code == 404
         assert c.get("/icon.png").content.startswith(b"\x89PNG") and b"#f97316" in c.get("/icon.svg").content
         assert c.post("/icon.png").status_code == 405 and c.get("/assets/icon.png").status_code == 404
         home = c.get("/")

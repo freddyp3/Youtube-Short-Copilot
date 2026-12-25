@@ -9,11 +9,11 @@ def test_pages_are_public_and_linked_from_home(tmp_path):
         copy_js = c.get("/copy.js")
         assert 'href="/docs"' in home.text and 'href="/privacy"' in home.text
         docs, privacy = c.get("/docs"), c.get("/privacy")
-        for path, kind in (("/room.jpg", "image/jpeg"), ("/architecture.png", "image/png"), ("/scene.jpg", "image/jpeg")):
+        for path, kind in (("/room.jpg", "image/jpeg"), ("/architecture.png", "image/png"), ("/scene.jpg", "image/jpeg"), ("/clip.jpg", "image/jpeg")):
             assert c.get(path).status_code == 200 and c.get(path).headers["content-type"] == kind
     assert home.status_code == copy_js.status_code == docs.status_code == privacy.status_code == 200
     assert f"{BASE}/mcp" in home.text and "01 Connect" in home.text and "RESULTS.md" not in home.text
-    assert "Check your Short before you post" in home.text and home.text.index('/mcp"') < home.text.index("Setup guide") < home.text.index("I uploaded the draft") < home.text.index("send in a swarm") < home.text.index('data-src="/demo?embed"')
+    assert "Check your Short before you post" in home.text and home.text.index('/mcp"') < home.text.index("Setup guide") < home.text.index("See what a review looks like") < home.text.index("Is my Short ready") < home.text.index("send in a swarm") < home.text.index('data-src="/demo?embed"')
     text = home.text.split("<main")[1]
     assert "swarm" in text and "tatistical models" in text and "21" not in text and " five " not in text.lower()
     assert "they are simulated" in docs.text.lower() and 'src="/architecture.png"' in docs.text

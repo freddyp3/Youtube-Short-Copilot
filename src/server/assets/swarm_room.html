@@ -120,7 +120,7 @@ $('.play').onclick=()=>{if(!run&&pos>=END)pos=0;run=!run};
 seek.max=DUR;let resume=false;seek.oninput=()=>{if(!grab){grab=true;resume=run}run=false;const v=+seek.value;pos=v>=DUR?END:at(v)};
 seek.onchange=()=>{grab=false;run=resume&&pos<END;resume=false;const c=R.critics.find(c=>c.at_s!=null&&Math.abs(X(c.at_s)-X(+seek.value))<11);if(c){pick(c);run=false;pos=at(c.at_s)}};
 let last=0;const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;if(cv.clientWidth!==W){layout();order()}if(run&&(pos+=dt)>=FIN){pos=FIN;run=false}if(pos>=END&&!ended){ended=true;opt.onDone?.()}scene(pos,now/1000)};
-if(still||opt.done)pos=FIN;else run=true;pick(R.critics[0]);
+if(still||opt.done)pos=FIN;else run=!opt.wait;pick(R.critics[0]);
 (function loop(){frame(performance.now());requestAnimationFrame(loop)})();
-return{hold:t=>{run=false;pos=Math.min(t,FIN);frame(performance.now())},theme,at,show,get pos(){return pos},get running(){return run},times:{END,FIN},counts:{total,left:LEFT.length,rate:RATE,when:WHEN,near:near(17.5)},bubbles:SAY}}
+return{play(){if(!still&&pos<END)run=true},hold:t=>{run=false;pos=Math.min(t,FIN);frame(performance.now())},theme,at,show,get pos(){return pos},get running(){return run},times:{END,FIN},counts:{total,left:LEFT.length,rate:RATE,when:WHEN,near:near(17.5)},bubbles:SAY}}
 </script>

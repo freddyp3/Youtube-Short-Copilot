@@ -126,3 +126,8 @@ def test_only_the_demo_page_may_show_inline_images():
 def test_the_review_is_there_before_the_video_ends():
     page, _ = demo_page()
     assert '<div id="said">' in page and page.index("What I would keep") < page.index("The Full Data") and "onDone:" not in page
+
+
+def test_the_room_waits_only_inside_the_landing_page():
+    page, _ = demo_page()
+    assert 'wait: location.search === "?embed"' in page and "run=!opt.wait" in page and "play(){" in page
