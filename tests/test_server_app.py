@@ -29,7 +29,8 @@ pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("
 
 BASE = "http://127.0.0.1:8765"
 FAKE_KEY = "FAKE-KEY-123"
-TOOL_NAMES = ["start_draft", "get_draft_status", "get_retention", "get_similar_shorts", "get_audience_brief"]
+TOOL_NAMES = ["start_draft", "get_draft_status", "get_retention", "get_similar_shorts", "get_audience_brief", "get_swarm_review",
+              "show_full_data", "get_room_data"]
 ACCEPT = {"Accept": "application/json, text/event-stream"}
 INIT = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
 
@@ -157,7 +158,7 @@ def test_path_token_route_is_off_by_default_and_works_when_enabled(tmp_path):
     on = Env(tmp_path / "b", allow_path_token=True)
     with client_of(on) as c:
         r = on.rpc(c, "tools/list", headers=ACCEPT, path=f"/t/{on.token}/mcp")
-        assert r.status_code == 200 and len(r.json()["result"]["tools"]) == 5
+        assert r.status_code == 200 and len(r.json()["result"]["tools"]) == 8
         assert on.call(c, "start_draft", headers=ACCEPT, path=f"/t/{on.token}/mcp")["status"] == "waiting_for_upload"
         r = on.rpc(c, "tools/list", headers=ACCEPT, path="/t/wrong-token/mcp")
         assert (r.status_code, r.content) == (401, b"")

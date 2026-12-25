@@ -65,6 +65,7 @@ from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOption
 from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.exceptions import MCPError
 from pydantic import AnyHttpUrl, ConfigDict, TypeAdapter
 from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import MultipartParser, parse_options_header
@@ -75,7 +76,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from src.server import chart, config, front, media, notify, oauth, pages, tools
+from src.server import chart, config, front, media, notify, oauth, pages, swarm_app, tools
 from src.server.auth import FailureLimiter, Tokens
 from src.server.jobs import JobRefused, JobRunner, file_sha256
 from src.server.quota import LimitReached, Quota
@@ -116,16 +117,21 @@ once and for 30 minutes.
 2. Wait until the user says the upload is done. The analysis then runs in the background.
 3. Call get_retention with the draft_id. If it answers "processing", call it again. If it answers "failed", tell \
 the user the reason.
-4. Call get_similar_shorts and get_audience_brief with the same draft_id.
-5. For the audience reaction follow the three steps in writing_rules of the audience brief: brainstorm what to \
+4. When get_retention is done and says swarm_review_available is true, call get_swarm_review once with the same \
+draft_id, write the short review its how_to_answer describes, then call show_full_data as the last thing. Stop there. \
+Use get_similar_shorts, get_audience_brief and web search only when the user then asks for comments, trends, similar \
+Shorts or details.
+Only if there is no swarm review, go on with steps 5 to 7. Do not mention that it is missing.
+5. Call get_similar_shorts and get_audience_brief with the same draft_id.
+6. For the audience reaction follow the three steps in writing_rules of the audience brief: brainstorm what to \
 search for from the draft description, research the current Brawl Stars consensus as a separate step (delegate it \
 to a sub-agent if you can, otherwise search yourself), then plan the comments from the draft, the real past \
 comments and that consensus. The server does not search the web.
-6. Write one publish plan: how viewers are expected to watch the draft (early, middle, end, the drop moments, \
+7. Write one publish plan: how viewers are expected to watch the draft (early, middle, end, the drop moments, \
 rewatching) with the reasons and the stated evidence, what to change, and the audience reaction in the three parts \
 described by writing_rules in the audience brief.
 
-How to present the publish plan (keep it short enough to read in under a minute; use these headings in this order):
+How to present the publish plan when there is no swarm review (keep it short enough to read in under a minute; use these headings in this order):
 - "Verdict": start with a bold publish call — **Ready to post**, **Fix one thing first**, or **Tighten before \
 posting** — based on the segment verdicts and drop moments, then one sentence naming the biggest strength and the \
 single highest-impact risk.
@@ -222,10 +228,31 @@ TOOLS: dict[str, types.Tool] = {t.name: t for t in (
                     "description, search hints for your own web search, real comments of similar past Shorts grouped "
                     "by type, and the writing rules to follow.",
         input_schema=_schema({"draft_id": _DRAFT_ID}, ["draft_id"]), annotations=_READ_ONLY),
+    types.Tool(
+        name="get_swarm_review", title="Swarm review",
+        description="Get what a swarm of AI agents made of the finished draft: up to three ranked fixes with the reason and "
+                    "what to do, five specialised critics who watched the video, and 21 simulated viewers with the second "
+                    "each one left and their comments. Shows the audience and the critics on screen. The viewers are "
+                    "simulated, not real people. Call it once, when get_retention is done.",
+        input_schema=_schema({"draft_id": _DRAFT_ID}, ["draft_id"]), annotations=_READ_ONLY, _meta=swarm_app.tool_meta("room")),
+    types.Tool(
+        name="show_full_data", title="Full data",
+        description="Show the page with all the data behind a swarm review: the predicted curve and why each simulated viewer "
+                    "left. Call it once, as the last thing after writing the review.",
+        input_schema=_schema({"draft_id": _DRAFT_ID}, ["draft_id"]), annotations=_READ_ONLY, _meta=swarm_app.tool_meta("report")),
+    types.Tool(
+        name="get_room_data", title="Data for the review on screen",
+        description="Only for the review on screen, which loads its pictures with it. Never call this yourself.",
+        input_schema=_schema({"draft_id": _DRAFT_ID,
+                              "part": {"type": "integer", "minimum": 0, "maximum": 50, "default": 0,
+                                       "description": "0 for the review, 1 and up for the parts of the film."}}, ["draft_id"]),
+        annotations=_READ_ONLY, _meta=swarm_app.ONLY_THE_PAGE),
 )}
 TOOL_FUNCTIONS: dict[str, Callable[..., dict]] = {
     "start_draft": tools.start_draft, "get_draft_status": tools.get_draft_status, "get_retention": tools.get_retention,
-    "get_similar_shorts": tools.get_similar_shorts, "get_audience_brief": tools.get_audience_brief}
+    "get_similar_shorts": tools.get_similar_shorts, "get_audience_brief": tools.get_audience_brief,
+    "get_swarm_review": tools.get_swarm_review, "show_full_data": tools.show_full_data, "get_room_data": tools.get_room_data}
+SCREEN_TOOLS = ("get_swarm_review", "show_full_data")     # their result comes with the data the page draws
 
 MSG_LINK_GONE = "This upload link is not valid any more. Go back to the chat and ask for a new one."
 MSG_RECEIVED = "Upload received. Go back to the chat and say you're done."
@@ -517,9 +544,9 @@ class McpAuth:
 
 # -------------------------------------------------------------------------------------------------------------- MCP
 
-def _tool_result(result: dict, is_error: bool = False, extra: list | None = None) -> types.CallToolResult:
+def _tool_result(result: dict, is_error: bool = False, extra: list | None = None, screen: dict | None = None) -> types.CallToolResult:
     content = [types.TextContent(type="text", text=tools.dumps(result)), *(extra or ())]
-    return types.CallToolResult(content=content, is_error=is_error)
+    return types.CallToolResult(content=content, is_error=is_error, structured_content=screen)
 
 
 def _content_from_raw(blocks: list[dict]) -> tuple[dict | None, list]:
@@ -592,10 +619,10 @@ def build_mcp(state: AppState) -> Server:
                     if answer is None:
                         info.outcome = "offline"
                         return _tool_result({"status": "offline", "message": front.MSG_OFFLINE})
-                    blocks, is_error = answer
+                    blocks, is_error, screen = answer
                     parsed, content = _content_from_raw(blocks)
                     info.outcome = str(parsed.get("status", "-"))[:40] if isinstance(parsed, dict) else "-"
-                    return types.CallToolResult(content=content, is_error=is_error)
+                    return types.CallToolResult(content=content, is_error=is_error, structured_content=screen)
                 answer = await anyio.to_thread.run_sync(state.upstream.call, token_id, tool.name, arguments,
                                                         limiter=state.tool_threads)
                 result, is_error = answer if answer is not None else ({"status": "offline", "message": front.MSG_OFFLINE}, False)
@@ -625,13 +652,29 @@ def build_mcp(state: AppState) -> Server:
                 if png:
                     extra = [types.ImageContent(type="image", data=base64.b64encode(png).decode("ascii"),
                                                 mime_type="image/png")]
-        return _tool_result(result, extra=extra)
+        screen = None
+        if tool.name in SCREEN_TOOLS and result.get("status") == "done":
+            room = await anyio.to_thread.run_sync(tools.room_data, tctx, arguments["draft_id"], limiter=state.tool_threads)
+            screen = {"room": room} if room else None
+        return _tool_result(result, extra=extra, screen=screen)
+
+    async def list_resources(ctx, params) -> types.ListResourcesResult:
+        return types.ListResourcesResult(resources=swarm_app.resources())
+
+    async def read_resource(ctx, params: types.ReadResourceRequestParams) -> types.ReadResourceResult:
+        found = swarm_app.read(str(params.uri))
+        if found is None:
+            raise MCPError(code=types.INVALID_PARAMS, message="Unknown resource")
+        return found
 
     base = state.cfg.PUBLIC_BASE_URL
     icons = [types.Icon(src=f"{base}/icon.png", mime_type="image/png", sizes=["512x512"]),
              types.Icon(src=f"{base}/icon.svg", mime_type="image/svg+xml", sizes=["any"])]
-    return Server("youtube-short-copilot", version="0.1.0", title="YouTube Short Copilot", icons=icons,
-                  instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool)
+    server = Server("youtube-short-copilot", version="0.1.0", title="YouTube Short Copilot", icons=icons,
+                    instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool,
+                    on_list_resources=list_resources, on_read_resource=read_resource)
+    server.extensions[swarm_app.EXTENSION] = {"mimeTypes": [swarm_app.MIME]}
+    return server
 
 
 # ------------------------------------------------------------------------------------------------------ upload page
@@ -895,7 +938,8 @@ def page(status: int, message: str | None = None, form: str | None = None, extra
     """One page of the upload flow. A message with a 2xx status is the finished state; any other message is an
     error banner above the form."""
     said = html.escape(message, quote=False) if message else ""
-    foot_note = "Your video is deleted from the server as soon as the analysis is finished." if foot else None
+    foot_note = (f"Your video is deleted from the server as soon as the analysis is finished. Small still pictures stay with the review for "
+                 f"{cfg.RESULT_TTL_S // 86400} days.") if foot else None
     if message and status < 300:
         body = _wizard_html(
             "Upload received",
@@ -1672,6 +1716,12 @@ def fake_analyze(video_path, api_key=None, on_cost=None, on_step=None, delay_s: 
         },
         "embedding": [1.0, 0.0, 0.0], "duration_s": dur,
     }
+    from src.tools.swarm import review
+    from src.tools.swarm.fake import FakeGemini
+
+    result = review.add_swarm(result, artifacts, fake_similar(artifacts), client=FakeGemini(), video_part=object(), on_step=on_step)
+    if video_path is not None and (film := review.make_film(Path(video_path), dur)):
+        artifacts["film"] = film
     return SimpleNamespace(result=result, artifacts=artifacts, cost_usd=0.02)
 
 
@@ -1758,6 +1808,13 @@ def _real_warm() -> None:
     from src.tools.predict_retention import tool
 
     tool.state()
+    if config.CONFIG.SWARM:
+        from src.tools.swarm import curve
+
+        try:
+            curve.table()
+        except (OSError, ValueError) as exc:             # reviews still work, with the curve as it was before
+            log.warning("no simulated viewers to learn from, the curve stays as it was class=%s", type(exc).__name__)
 
 
 def google_from_env(env: Mapping[str, str], cfg: config.Config) -> oauth.Google | None:

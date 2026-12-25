@@ -49,9 +49,9 @@ class Upstream:
             raise ValueError("the proxy secret must have at least 32 characters")
         self.url, self._secret, self._post, self.timeout_s = base_url.rstrip("/") + "/mcp", secret, post, timeout_s
 
-    def call_content(self, user_id: str, name: str, arguments: dict) -> tuple[list[dict], bool] | None:
-        """The home server's answer as ``(content_blocks, is_error)``, preserving text and image blocks, or None
-        when unreachable or malformed."""
+    def call_content(self, user_id: str, name: str, arguments: dict) -> tuple[list[dict], bool, dict | None] | None:
+        """The home server's answer as ``(content_blocks, is_error, structured)``, preserving text and image blocks and the
+        data for the page in the chat, or None when unreachable or malformed."""
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
         headers = {"Authorization": f"Bearer {self._secret}", USER_HEADER: user_id, "Accept": ACCEPT}
         try:
@@ -75,7 +75,8 @@ class Upstream:
                 if (isinstance(block, dict) and block.get("type") == "image"
                         and isinstance(block.get("data"), str) and isinstance(block.get("mimeType"), str)):
                     clean.append(block)
-            return clean, bool(result.get("isError"))
+            structured = result.get("structuredContent")
+            return clean, bool(result.get("isError")), structured if isinstance(structured, dict) else None
         except Exception as exc:
             log.warning("upstream call failed for %s class=%s", name, type(exc).__name__)
             return None
@@ -86,7 +87,7 @@ class Upstream:
         got = self.call_content(user_id, name, arguments)
         if got is None:
             return None
-        blocks, is_error = got
+        blocks, is_error, _ = got
         return json.loads(blocks[0]["text"]), is_error
 
 
