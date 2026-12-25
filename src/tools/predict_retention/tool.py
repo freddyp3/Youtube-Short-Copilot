@@ -78,7 +78,8 @@ FEATURE_WORDS = {"t_premise_clear_s": "time until the premise is clear", "payoff
                  "first_last_dhash_dist": "difference between first and last frame", "dhash_x_short": "first/last frame difference (short video)",
                  "cuts_per_s": "cuts per second"}
 STEPS = ("measuring", "describing", "judging", "modelling")
-STRUCTURE_FIELDS = ("t_premise_clear_s", "tail_all", "dead_time_s", "cuts_per_s", "arc", "payoff_count_all", "main_payoff_frac")
+STRUCTURE_FIELDS = ("t_premise_clear_s", "tail_all", "dead_time_s", "cuts_per_s", "arc", "payoff_count_all", "main_payoff_frac",
+                    "t_loudness_peak_s")
 REDACTED = "[redacted key]"
 BLIND_COPY_TIMEOUT_S = 60
 

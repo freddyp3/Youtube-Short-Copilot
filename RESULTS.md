@@ -60,6 +60,28 @@ Two other results line up with the literature:
 
 All pass their pre-registered test on set 2 (p ≤ 0.0005 after correction).
 
+## Do simulated viewers improve the predictions?
+
+Seven LLM prompts play 21 viewers per Short (`gemini-3.8-flash`): fans, newcomers, impatient people and so on. They read the
+second-by-second description, never see the video or a prediction, and say when they would swipe away. Three ways to use
+their answers were written down before the test, with one rule each and one look at the result, on 142 development Shorts
+(cross-validated; the three Shorts used for writing the prompts were left out).
+
+| Prediction | Today | With the viewers | Gain in three repeats | p, corrected for three tests | |
+|---|---|---|---|---|---|
+| Shape of the curve: which moments lose viewers | 0.428 | **0.456** | +0.025, +0.028, +0.029 | 0.0006 | **adopted** |
+| The first drop moment (0.50 = chance) | 0.642 | 0.647 | +0.031, −0.016, +0.001 | 0.38 | not adopted |
+| How well the middle holds | 0.409 | 0.458 | +0.110, −0.021, +0.056 | 0.0016 | not adopted: one repeat got worse |
+
+- The gain on the curve needs the right crowd: with another video's viewers it is gone (−0.003 on average, at most +0.004 in
+  300 shuffles). A second script with its own folds finds +0.030 (95 % interval 0.014 to 0.047); 89 of 142 Shorts got better.
+- It is a modest gain, and it is cross-validated only. Both held-out sets were already used, so it is not confirmed on fresh videos.
+- In use, the model learns from all 235 Shorts; the 90 without simulated viewers get the average of the new columns. On the same
+  142 Shorts this scores 0.476, against 0.448 for the curve model used before (gain 0.028, 95 % interval 0.015 to 0.044). This
+  version was chosen for its larger training set, after the test above.
+- What improves is *when* people leave. The distance between the drawn and the real curve hardly changes (5.19 to 5.17 viewers per 100).
+- Cost: about 1.4 cents per Short.
+
 ## Working with a small dataset
 
 The whole system was built on 145 videos from one channel. That is the main constraint, and most of the design
@@ -76,8 +98,8 @@ follows from it.
 - **No tuning on test data.** Every choice was made by nested cross-validation on the 145 videos. Significance
   was checked with permutation tests corrected for the number of models tried (19 in one round).
   The two held-out sets were locked in code until the method was frozen, and each was scored once.
-- **Failures are kept.** When a model failed, the target was changed and the failure recorded, instead of
-  searching for a setting that happened to pass.
+- **Failed prediction models are listed below.** When a prediction model failed, the target was changed and the failure recorded,
+  instead of searching for a setting that happened to pass. This page covers the predictions, not every product experiment.
 
 The result is five predictions that pass a pre-registered test on videos the system had never seen, from a
 dataset a few hundred times smaller than those used in published work on the same problem. Expected rewatch

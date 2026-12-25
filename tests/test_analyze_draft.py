@@ -272,7 +272,7 @@ def test_artifacts_content(env):
     a = P.analyze_draft(env.video, api_key=KEY).artifacts
     assert a["timeline"] == TIMELINE and a["payoffs"] == PAYOFFS and a["duration_s"] == 12.0
     assert a["embedding"] == pytest.approx(env.st.emb[0].tolist()) and all(type(x) is float for x in a["embedding"])
-    assert a["structure"] == {"t_premise_clear_s": 1.5, "tail_all": 6.0, "dead_time_s": None, "cuts_per_s": 0.5, "arc": "single_peak",
+    assert a["structure"] == {"t_premise_clear_s": 1.5, "tail_all": 6.0, "dead_time_s": None, "t_loudness_peak_s": None, "cuts_per_s": 0.5, "arc": "single_peak",
                               "payoff_count_all": 1.0, "main_payoff_frac": 0.5}
     assert B.similar_for_draft.__defaults__ == (5,)
 
