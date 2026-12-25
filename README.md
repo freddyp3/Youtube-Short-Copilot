@@ -1,18 +1,19 @@
 # YouTube Short Copilot
 
-Ask a chatbot whether people will watch your Short to the end, before you post it. (for brawl stars specific content)
+A swarm of AI agents watches your YouTube Short before you post it. (Built for Brawl Stars content.)
 
-You give Claude a draft YouTube Short. Claude calls this project's tools and writes a publish plan: how the
-opening, middle and ending are expected to hold viewers, where they are most likely to leave, what to change,
-and how the audience is likely to react.
+You give Claude a draft and it comes back with a review: when a simulated audience would swipe away and why, what specialised
+critics would change, and how the opening, the middle and the ending are expected to hold viewers. Every fix has to point to its
+evidence, which is a prediction, a real comment, a current trend or a moment in the video. The predictions come from statistical models trained on
+real retention curves and an LLM judge, each used only where it did best in testing.
 
 I built and use this for my own Brawl Stars channel ([@alfie369k](https://www.youtube.com/@alfie369k/shorts)).
 
 Channel stats:
 - 46.7M views
 - 393.6K watch time hours
-- 37.7K subscribers
-- 1.8M likes
+- 37.6K subscribers
+- 1.7M likes
 
 Used by creators in communities I'm active in, like the [Official Supercell Creators Discord](https://creators.supercell.com/en), the [Shorts Hub Community](https://discord.com/servers/shorts-hub--community-1049580108228337684), and [r/SmallYoutubers](https://www.reddit.com/r/SmallYoutubers/).
 
@@ -20,21 +21,35 @@ Used by creators in communities I'm active in, like the [Official Supercell Crea
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
-  <img alt="Architecture: the creator asks Claude, Claude calls the MCP server, Gemini and FFmpeg extract features, then retention prediction and audience reaction feed the publish plan that Claude writes for the creator" src="docs/architecture.png">
+  <img alt="Architecture: the creator asks Claude, Claude calls the MCP server, Gemini and FFmpeg extract features, retention predictions and audience research (similar Shorts, real comments, web search) feed a swarm of viewers, critics and a referee, and the review plays inside Claude" src="docs/architecture.png">
 </picture>
 
 1. **Connect.** The project runs as an MCP server; in Claude it is added once as a custom connector.
 2. **Upload.** Claude hands out a one-time upload link, because chatbots do not pass video files to tools.
 3. **Extract features.** Gemini watches the draft and writes a second-by-second description plus a fixed
    checklist of structure features. Code measures cuts, first and last frame, and length.
-4. **Predict retention.** Each part of the curve goes to the method that was built off of or inspired by research:
+4. **Predict retention.** The models are trained on 235 of my own Shorts and their real retention curves. Each part of the curve goes to the method that was built off of or inspired by research:
    - an LLM judge (Gemini, reading the description) for where viewers leave and the middle of the video;
    - a random forest for the opening and the ending;
    - a ridge regression over the video, moment by moment, for the shape of the curve.
-5. **Audience reaction.** How viewers are likely to respond is built from two sources of evidence:
-   - the real comments on the most similar past Shorts, grouped by theme;
-   - a web search by Claude on the draft's topics, for what the Brawl Stars community is saying right now.
-6. **Answer.** Claude writes the publish plan. Every fix and idea in it has to come from a tool result.
+5. **Audience research.** The server finds the most similar past Shorts and what people really wrote under them. At the same time it tells
+   Claude which topics are in the draft, and Claude searches the web for what the Brawl Stars community talks about right now. The
+   critics get all of it before they start; the simulated viewers only get the comments.
+6. **Simulate the audience.** 21 viewers, three each of seven kinds, read the description and say when they would swipe,
+   why, and what they would comment. They never see the video or a prediction. Their exits go back into the ridge regression.
+7. **Review.** Five critics (hook, pacing, ending, sound, community) watch the video and may only cite the predictions,
+   real comments under similar Shorts, a current trend, or a moment they saw. Code checks the evidence, a referee agent
+   removes weak or duplicate fixes and ranks the rest, and an editor writes them up.
+8. **Answer.** The audience and the critics play as an app inside the chat (MCP Apps). Claude adds a short review with what is hot
+   right now, then a page with all the data. Likely comments come when you ask.
+
+If the swarm fails or would cost too much, you still get the predictions and a publish plan from them.
+
+### Demo
+
+[![Simulated viewers watching a Brawl Stars Short](docs/images/room.jpg)](https://shortscopilot.me/demo)
+
+[Watch a full review](https://shortscopilot.me/demo) of one of my Shorts, no sign-in needed.
 
 ## The models used and why
 
@@ -53,6 +68,9 @@ Used by creators in communities I'm active in, like the [Official Supercell Crea
   Every moment of every past Short is a training example, so a few hundred videos become tens of thousands of
   examples. The idea comes from [*Multimodal Metric Learning for Fine-Grained Video Retention Prediction in
   Ego-Centric Networks*](https://doi.org/10.15407/jai2026.01.127) (2026), which models retention on a single creator's channel in the same way.
+- **LLM agents (Gemini), for the swarm.** 14 calls per review, up to 8 at once, each with a checked output format. A failed agent is asked once more, and
+  text from videos and comments is marked as untrusted. Adding the simulated exits to the ridge regression improved how well it ranks the moments of a video, from
+  0.448 to 0.476 in cross-validation. Two other uses of the simulated viewers did not pass the test and were left out.
 - **Sentence embeddings (`all-mpnet-base-v2`), for similar Shorts.** Descriptions are compared by cosine
   similarity to retrieve the closest past Shorts with their real retention and comments, as evidence.
 
@@ -73,8 +91,10 @@ production use). More in [RESULTS.md](RESULTS.md).
 
 ## Evaluation
 
-Every prediction was tested on videos the system had never seen, with the pass rule written down before the test
+Every retention prediction was tested on videos the system had never seen, with the pass rule written down before the test
 set was opened. Method, numbers and what failed: [RESULTS.md](RESULTS.md).
+
+The simulated viewers and critics are not real people, and their review is a second opinion, not a forecast.
 
 ## Tools (MCP)
 
@@ -82,6 +102,9 @@ set was opened. Method, numbers and what failed: [RESULTS.md](RESULTS.md).
 |---|---|
 | `start_draft` | a draft id and a one-time upload link |
 | `get_draft_status` | where the analysis is |
+| `get_swarm_review` | the room with viewers and critics, and the ranked fixes |
+| `add_trends` | takes what Claude found on the web and gives it to the critics |
+| `show_full_data` | the page with the curve and why each viewer left |
 | `get_retention` | verdicts for opening, middle and ending with reasons, drop moments, advice |
 | `get_similar_shorts` | the closest past Shorts with real retention and top comments |
 | `get_audience_brief` | the draft's description, real comments by theme, and research instructions |
@@ -97,7 +120,7 @@ python -m pytest tests/
 
 Needs ffmpeg and a Gemini API key (`GEMINI_API_KEY_PAID`). The server needs the channel's exported data and
 fitted library under `data/`, which is not in the repository. Uploads are limited to 8-60 seconds, checked
-before any paid call, and deleted after analysis; access is by per-user token with daily limits and spend caps.
+before any paid call, and deleted after analysis (small still pictures stay with the review for 7 days); access is by per-user token with daily limits and spend caps.
 
 ## Layout
 
@@ -105,9 +128,10 @@ before any paid call, and deleted after analysis; access is by per-user token wi
 - `src/tools/analyze_video/`: Gemini extraction prompt, schema, code-measured features
 - `src/models/`: training, cross-validation, the held-out protocol
 - `src/tools/predict_retention/`, `src/tools/audience/`: the tools' logic
+- `src/tools/swarm/`: the agents, their checks and the curve with simulated viewers
 - `src/server/`: MCP server, upload page, auth, quotas
 - `src/cloud/`: optional Cloud Run review job
-- `src/evals/`: hook test and prompt-injection eval
+- `src/evals/`: hook test, swarm tests and prompt-injection eval
 - `bin/`: local, front, and cloud scripts
 - `docs/architecture.html`: the interactive diagram, built from `docs/architecture.diagram.js`
 - [BACKLOG.md](BACKLOG.md): parked ideas (title/thumbnail CTR, etc.)
