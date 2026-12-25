@@ -32,7 +32,7 @@ said.onclick = e => { const at = e.target.dataset?.at; if (at) window.room.show(
 if (film.complete) start(); else film.onload = start;  // not decode(): that can hang while the page is hidden
 """
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Swarm review demo - YouTube Short Copilot</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>Swarm review demo - YouTube Short Copilot</title><link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
 <style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#faf9f5,#262624);color:light-dark(#191919,#efefec);font:400 16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:1060px;margin:0 auto;padding:24px 16px 64px}.me{display:table;max-width:85%;margin:0 0 20px auto;background:light-dark(#efeee8,#1b1b19);border-radius:12px;padding:10px 16px}
 .card{margin:12px 0 24px}#said>:not(.card){max-width:70ch}#said>h2{font-size:22px;line-height:1.3;margin:28px 0 8px}#said>h3{font-size:17px;line-height:1.4;margin:22px 0 4px}#said>p{margin:0 0 10px}#said button{font:inherit;font-weight:inherit;color:inherit;background:none;border:0;padding:8px 4px;margin:-8px -4px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;cursor:pointer}</style></head>

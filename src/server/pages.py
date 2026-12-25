@@ -19,16 +19,19 @@ from starlette.routing import Route
 UPDATED = "2026-12-24"
 SOURCE_URL = "https://github.com/freddyp3/Youtube-Short-Copilot"
 
-BRAND_26 = (
-    '<svg width="26" height="26" viewBox="0 0 100 100" aria-hidden="true">'
-    '<rect width="100" height="100" rx="20" fill="#f97316"/>'
-    '<path d="M39 30V70L74 50z" fill="#fff"/></svg>'
-)
+def brand(size: int) -> str:
+    """The logo inside a page: one of the swarm's viewers, with a play button for an eye (``assets/icon.svg``)."""
+    return (Path(__file__).parent / "assets" / "icon.svg").read_text(encoding="utf-8").strip().replace(
+        '<svg xmlns="http://www.w3.org/2000/svg"', f'<svg width="{size}" height="{size}" aria-hidden="true"', 1)
 
+
+BRAND_26 = brand(26)
+
+# ?v= goes up when the logo changes: browsers keep an old tab icon for a very long time
 ICON_LINKS = (
-    '<link rel="icon" href="/favicon.ico" sizes="any">'
-    '<link rel="icon" href="/icon.svg" type="image/svg+xml">'
-    '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+    '<link rel="icon" href="/favicon.ico?v=2" sizes="any">'
+    '<link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">'
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">'
 )
 
 ICON_COPY = (
@@ -102,12 +105,13 @@ EXTRA_STYLE = (
     ".js .story-it .dots{opacity:clamp(0,min(calc(var(--in)*8),calc((.6 - var(--in))*8)),1)}"
     "@media (prefers-reduced-motion:reduce){.js .reveal{--in:1!important}.dots i{animation:none}}"
     "@media (max-width:720px){.home-split{gap:44px}.story-lead{font-size:25px}}"
-    ".step-item{position:relative}.on-line{position:absolute;right:18px;top:-87px}.steps-strip{margin-top:96px!important}"
+    ""
     ".bye{margin:96px 0 24px;text-align:center}.bye h2{margin:18px 0 0;font-size:30px;font-weight:600;letter-spacing:-.025em}.bye .mcp-strip{max-width:26rem;margin:20px auto 0}"
-    ".ed-main.home-main{padding-top:64px}@media (max-width:720px){.ed-main.home-main{padding-top:36px}.step-item{padding-left:84px}.on-line{top:-6px;left:0;right:auto}.bye .bot{--w:64px!important;margin:0 -8px}}"
-    ".guide{list-style:none;margin:16px 0 0;padding:0!important;display:grid;gap:14px;max-width:none}.guide li{display:grid;grid-template-columns:84px 1fr;gap:18px;align-items:center;margin:0;"
+    ".ed-main.home-main{padding-top:64px}@media (max-width:720px){.ed-main.home-main{padding-top:36px}.bye .bot{--w:64px!important;margin:0 -8px}}"
+    ".guide{list-style:none;margin:16px 0 0;padding:0!important;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:none}.guide li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:18px;align-items:center;margin:0;"
     "max-width:none;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 22px 16px 16px}.guide b{display:block;font-size:16px;color:var(--ink);font-weight:600}"
-    ".guide code{display:inline-block;margin-top:8px;font-size:14px;padding:7px 12px;border-radius:9px;overflow-wrap:anywhere}.title-row{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}"
+    ".guide .mcp-strip{max-width:26rem;margin:10px 0 0}.title-row{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}"
+    "@media (max-width:520px){.guide li{grid-template-columns:60px minmax(0,1fr);gap:12px;padding:14px}.guide .bot,.title-row .bot{--w:60px!important}.guide .mcp-strip{font-size:11.5px;padding-left:10px}}"
     ".diagram{display:block;width:100%;height:auto;margin:10px 0 4px;border-radius:8px}"
     ".brand-link span{white-space:nowrap}@media (max-width:440px){.brand-link span{display:none}}.nav-links a{white-space:nowrap}@media (max-width:520px){.nav-links{gap:16px}}"
 )
@@ -154,6 +158,12 @@ def editorial_page(title: str, active: str, main_html: str, style: str, *,
     )
 
 
+def _mcp_strip(mcp: str) -> str:
+    """The connector address (already escaped) with its copy button. The page needs ``/copy.js``."""
+    return (f'<div class="mcp-strip"><span class="mcp-url mono">{mcp}</span>'
+            f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL" title="Copy">{ICON_COPY}{ICON_CHECK}</button></div>')
+
+
 def home_body(base_url: str, cfg) -> str:
     """Minimal open-canvas landing page served at ``/`` (including on ``shortscopilot.me``)."""
     mcp = html.escape(base_url.rstrip("/") + "/mcp") if base_url else "/mcp"
@@ -162,21 +172,17 @@ def home_body(base_url: str, cfg) -> str:
         '<div>'
         '<h1 class="home-title">Check your Short before you post</h1>'
         '<p class="lede">Statistical models trained on real retention curves predict where viewers leave. Then a swarm of AI agents plays your audience, reviews the video and tells you what to fix.</p>'
-        '<div class="mcp-strip">'
-        f'<span class="mcp-url mono">{mcp}</span>'
-        f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL" title="Copy">'
-        f'{ICON_COPY}{ICON_CHECK}</button>'
-        '</div>'
+        f'{_mcp_strip(mcp)}'
         '<p class="ed-note">Claude &rarr; Settings &rarr; Connectors &middot; <a href="/docs">Setup guide</a></p>'
         '</div>'
         '<canvas class="home-scene" id="scene" width="1000" height="800" role="img" aria-label="Little robots ride the graph of a video. Some leave at a drop until two critics cut the slow part out."></canvas>'
         '</div>'
         '<section class="steps-strip" aria-label="Workflow">'
-        f'<div class="step-item">{bots("newbie", size=74, cls="on-line")}<span class="step-k mono">01 Connect</span>'
+        f'<div class="step-item"><span class="step-k mono">01 Connect</span>'
         '<p>Add the connector URL in Claude and sign in with Google.</p></div>'
-        f'<div class="step-item">{bots("casual", size=74, cls="on-line")}<span class="step-k mono">02 Upload</span>'
+        f'<div class="step-item"><span class="step-k mono">02 Upload</span>'
         f'<p>Send an {cfg.MIN_DURATION_S:g}&ndash;{cfg.MAX_DURATION_S:g}s draft through a one-time link. The video is deleted right after.</p></div>'
-        f'<div class="step-item">{bots("pacing", size=74, cls="on-line")}<span class="step-k mono">03 Fix</span>'
+        f'<div class="step-item"><span class="step-k mono">03 Fix</span>'
         '<p>See who swipes away and when, what the critics say, and what to change.</p></div>'
         '</section>'
         '<section class="story" id="story" aria-label="Demo">'
@@ -187,8 +193,7 @@ def home_body(base_url: str, cfg) -> str:
         '<noscript><p><a href="/demo">Watch the demo</a></p></noscript></section>'
         f'<section class="bye reveal">{bots("impatient", "newbie", "fan", "casual", "laugh", "gamer", "doubter", size=96, hop=True)}'
         '<h2>Your Short is next</h2>'
-        f'<div class="mcp-strip"><span class="mcp-url mono">{mcp}</span>'
-        f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL" title="Copy">{ICON_COPY}{ICON_CHECK}</button></div>'
+        f'{_mcp_strip(mcp)}'
         '<p class="ed-note"><a href="/docs">Setup guide</a></p></section>'
     )
 
@@ -223,7 +228,7 @@ def docs_body(base_url: str, cfg) -> str:
         '<p class="lede">Checks a draft Brawl Stars YouTube Short in Claude before you post. <a href="/demo">Watch the demo</a>.</p>'
         '<h2 id="setup">Set it up in a minute</h2>'
         '<ol class="guide">'
-        f'<li>{bots("newbie", size=84)}<div><b>1. Add the connector</b>In Claude, open Settings &rarr; Connectors &rarr; Add custom connector and paste<br><code>{mcp}</code></div></li>'
+        f'<li>{bots("newbie", size=84)}<div><b>1. Add the connector</b>In Claude, open Settings &rarr; Connectors &rarr; Add custom connector and paste{_mcp_strip(mcp)}</div></li>'
         f'<li>{bots("fan", size=84)}<div><b>2. Sign in with Google</b>Only your name and email, nothing from your YouTube channel. The owner lets new people in by hand, so the first time can take a little.</div></li>'
         f'<li>{bots("casual", size=84)}<div><b>3. Ask Claude</b>&ldquo;Is my Short ready to post?&rdquo; You get a link for the video, and the swarm starts watching.</div></li>'
         '</ol>'
@@ -312,13 +317,13 @@ def demo_route(security_headers: dict, on_request: Callable[[Request, str], None
 def routes(base_url: str, cfg, style: str, security_headers: dict, contact: str | None,
            on_request: Callable[[Request, str], None] | None = None) -> list[Route]:
     """GET ``/docs`` and ``/privacy``. ``on_request(request, route)`` lets the app log them."""
-    docs_html = editorial_page("How YouTube Short Copilot works", "docs", docs_body(base_url, cfg), style)
+    docs_html = editorial_page("How YouTube Short Copilot works", "docs", docs_body(base_url, cfg), style, extra_body=f'<script src="/copy.js?v={ASSET_VERSION}" defer></script>')
     privacy_html = editorial_page("Privacy policy - YouTube Short Copilot", "privacy", privacy_body(contact, cfg), style)
 
     async def docs(request: Request) -> Response:
         if on_request:
             on_request(request, "/docs")
-        return _html_response(docs_html, security_headers)
+        return _html_response(docs_html, security_headers, script_src="'self'")
 
     async def privacy(request: Request) -> Response:
         if on_request:

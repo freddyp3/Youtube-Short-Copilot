@@ -804,11 +804,7 @@ STYLE = (
     "@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}"
 )
 
-BRAND_48 = (
-    '<svg width="48" height="48" viewBox="0 0 100 100" aria-hidden="true">'
-    '<rect width="100" height="100" rx="20" fill="#f97316"/>'
-    '<path d="M39 30V70L74 50z" fill="#fff"/></svg>'
-)
+BRAND_48 = pages.brand(48)
 ICON_BACK = (
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
     '<path d="M7.828 11H20v2H7.828l5.364 5.364-1.414 1.414L4 12l7.778-7.778 1.414 1.414z"/></svg>'
@@ -1424,7 +1420,7 @@ ICON_FILES = {"/icon.png": ("icon.png", "image/png"), "/apple-touch-icon.png": (
 
 
 def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[Route]:
-    """The connector's logo (orange square, white play mark) and the public landing page ``/``."""
+    """The connector's logo (a robot viewer with a play button for an eye, on orange) and the public landing page ``/``."""
     def route(path: str, name: str, mime: str) -> Route:
         data = (ASSETS / name).read_bytes()
 

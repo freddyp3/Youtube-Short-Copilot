@@ -27,8 +27,10 @@ def test_pages_are_public_and_linked_from_home(tmp_path):
     assert "Upload the video there (mp4, mov or webm;" in docs.text
     assert "Privacy policy" in privacy.text and "7 days" in privacy.text and "github.com" in privacy.text
     for r in (docs, privacy):
-        assert r.headers["x-frame-options"] == "DENY" and "script" not in r.headers["content-security-policy"]
-        assert "<script" not in r.text
+        assert r.headers["x-frame-options"] == "DENY"
+    assert f'data-copy="{BASE}/mcp"' in docs.text and docs.text.count("<script") == 1 and '<script src="/copy.js?v=' in docs.text
+    assert "script-src 'self'" in docs.headers["content-security-policy"]
+    assert "script" not in privacy.headers["content-security-policy"] and "<script" not in privacy.text
 
 
 def test_docs_formats_allowed_containers(tmp_path):
