@@ -11,13 +11,15 @@ const midX=()=>(ph.l+ph.r)/2,near=(b,d)=>bots.filter(o=>o!==b&&o.on&&o.on===b.on
 /* ---- the phone: it can be pushed and hit, and springs back ---- */
 const tilt={a:0,v:0},knock=v=>{tilt.v=cl(tilt.v+v,-1.3,1.3)};let likes=0,liked;
 function like(x,y){/* x, y: where on the screen the heart appears */likes++;const l=$('.ph-like');l.classList.add('on');l.querySelector('span').textContent=likes;clearTimeout(liked);liked=setTimeout(()=>l.classList.remove('on'),2500);const h=l.querySelector('svg').cloneNode(true);h.setAttribute('class','ph-heart');if(x!==undefined){h.style.left=x+'px';h.style.top=y+'px'}$('.screen').append(h);h.animate([{transform:'scale(0) rotate(-20deg)',opacity:1},{transform:'scale(1.25) rotate(8deg)',opacity:1,offset:.35},{transform:'scale(1) rotate(0)',opacity:1,offset:.6},{transform:'scale(1.1) translateY(-70px)',opacity:0}],{duration:1100,easing:'ease-out'}).onfinish=()=>h.remove()}
-/* the visitor likes it: the button, or two quick clicks on the video. A few small hearts fly, and somebody close by is happy about it */
+/* the visitor likes it: the button, or clicks on the video. A few small hearts fly, and somebody close by is happy about it */
 function visitorLikes(px,py,x,y){like(x,y);for(let i=0;i<7;i++)bits.push({x:px+(R()-.5)*20,y:py,vx:(R()-.5)*150,vy:-70-R()*150,c:pick(['#ff3d5a','#ff7a90']),s:12+R()*9,t:0,life:.9+R()*.4,g:130,note:'♥'});fans().sort(()=>R()-.5).slice(0,2).forEach((b,i)=>setTimeout(()=>free(b)&&hop(b,190+R()*60),120+i*170))}
 $('.ph-like').addEventListener('click',e=>{e.stopPropagation();const q=$('.ph-like').getBoundingClientRect();visitorLikes(q.left+scrollX+21,q.top+scrollY+16)});$('.ph-like').addEventListener('dblclick',e=>e.stopPropagation());
-$('.screen').addEventListener('dblclick',e=>{const q=$('.screen').getBoundingClientRect();visitorLikes(e.pageX,e.pageY,e.clientX-q.left,e.clientY-q.top)});
+/* two quick clicks are the first like; after that every single click is one more, until the visitor pauses for LIKE_MS. Counted here because phones do not report double taps reliably */
+const LIKE_MS=2500;let lastClick=-1e9,likeUntil=0;
+$('.screen').addEventListener('click',e=>{const t=performance.now(),two=t-lastClick<400;lastClick=t;if(!two&&t>likeUntil)return;likeUntil=t+LIKE_MS;const q=$('.screen').getBoundingClientRect();visitorLikes(e.pageX,e.pageY,e.clientX-q.left,e.clientY-q.top)});
 /* what happens in the video, in seconds: somebody is beaten, the bombs go off, Piper only walks */
 const MOMENTS=[[4.6,'win'],[5.4,'slow'],[8.8,'win'],[9.4,'slow'],[14.5,'boom'],[18.5,'win']];let seen=0;
-const free=b=>b.on&&!['held','inside','splat','nap'].includes(b.st),fans=()=>bots.filter(b=>free(b)&&(b.st==='watch'||b.on.n==='phone'||Math.abs(b.x-midX())<270));
+const free=b=>b&&b.on&&!['held','inside','splat','nap'].includes(b.st),fans=()=>bots.filter(b=>free(b)&&(b.st==='watch'||b.on.n==='phone'||Math.abs(b.x-midX())<270));
 function moment(k){const c=fans();
  if(k==='win'){c.sort(()=>R()-.5).slice(0,2).forEach((b,i)=>setTimeout(()=>free(b)&&hop(b,170+R()*70),i*260));if(R()<.18)like()}
  else if(k==='boom'){knock(R()<.5?-.2:.2);c.filter(b=>b.st!=='walk').slice(0,3).forEach((b,i)=>setTimeout(()=>free(b)&&hop(b,150+R()*60),i*60))}
