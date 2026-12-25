@@ -1428,7 +1428,7 @@ def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[
             info: RequestInfo = request.scope["so"]
             info.route, info.outcome = "/icon", "icon"
             return Response(data, media_type=mime, headers={"X-Content-Type-Options": "nosniff",
-                                                            "Cache-Control": "public, max-age=86400",
+                                                            "Cache-Control": "public, max-age=3600",
                                                             "Cross-Origin-Resource-Policy": "cross-origin"})
         return Route(path, icon, methods=["GET"])
 

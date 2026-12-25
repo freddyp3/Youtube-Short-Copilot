@@ -29,9 +29,9 @@ BRAND_26 = brand(26)
 
 # ?v= goes up when the logo changes: browsers keep an old tab icon for a very long time
 ICON_LINKS = (
-    '<link rel="icon" href="/favicon.ico?v=2" sizes="any">'
-    '<link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">'
-    '<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">'
+    '<link rel="icon" href="/favicon.ico?v=3" sizes="any">'
+    '<link rel="icon" href="/icon.svg?v=3" type="image/svg+xml">'
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">'
 )
 
 ICON_COPY = (
@@ -216,7 +216,7 @@ def home_response(base_url: str, cfg, style: str, security_headers: dict) -> Res
 
 
 def _html_response(body: str, security_headers: dict, *, script_src: str | None = None, img_src: str = "'self'") -> Response:
-    headers = {**security_headers, "Cache-Control": "public, max-age=3600"}
+    headers = {**security_headers, "Cache-Control": "no-cache"}            # a changed page, or a new icon address in it, shows at once
     frame = "; frame-src 'self'" if script_src == "'self'" else ""          # the landing page shows the demo in a frame
     csp = f"default-src 'none'{frame}; img-src {img_src}" + (f"; media-src 'self'; script-src {script_src}" if script_src else "")
     headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("default-src 'none'", csp)
