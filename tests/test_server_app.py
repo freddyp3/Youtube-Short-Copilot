@@ -20,7 +20,7 @@ import anyio
 import pytest
 from starlette.testclient import TestClient
 
-from src.server import app as A
+from src.server import app as A, pages
 from src.server import config, jobs, media, tools
 from src.tools.audience import brief as B
 
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("
 BASE = "http://127.0.0.1:8765"
 FAKE_KEY = "FAKE-KEY-123"
 TOOL_NAMES = ["start_draft", "get_draft_status", "get_retention", "get_similar_shorts", "get_audience_brief", "get_swarm_review",
-              "show_full_data", "get_room_data"]
+              "add_trends", "show_full_data", "get_room_data"]
 ACCEPT = {"Accept": "application/json, text/event-stream"}
 INIT = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
 
@@ -158,7 +158,7 @@ def test_path_token_route_is_off_by_default_and_works_when_enabled(tmp_path):
     on = Env(tmp_path / "b", allow_path_token=True)
     with client_of(on) as c:
         r = on.rpc(c, "tools/list", headers=ACCEPT, path=f"/t/{on.token}/mcp")
-        assert r.status_code == 200 and len(r.json()["result"]["tools"]) == 8
+        assert r.status_code == 200 and len(r.json()["result"]["tools"]) == 9
         assert on.call(c, "start_draft", headers=ACCEPT, path=f"/t/{on.token}/mcp")["status"] == "waiting_for_upload"
         r = on.rpc(c, "tools/list", headers=ACCEPT, path="/t/wrong-token/mcp")
         assert (r.status_code, r.content) == (401, b"")
@@ -191,7 +191,7 @@ def test_initialize_and_tools_list(env):
         schema = t["inputSchema"]
         assert schema["type"] == "object" and schema["additionalProperties"] is False
         assert 20 < len(t["description"]) < 420
-        assert t["annotations"]["readOnlyHint"] is (name != "start_draft")
+        assert t["annotations"]["readOnlyHint"] is (name not in ("start_draft", "add_trends"))
         assert all(p.get("description") for p in schema["properties"].values())
     assert by_name["start_draft"]["inputSchema"]["properties"] == {}
     assert by_name["get_draft_status"]["inputSchema"]["required"] == ["draft_id"]
@@ -784,7 +784,7 @@ def test_the_connector_icon_is_public_and_named_in_the_server_info(env):
         assert c.post("/icon.png").status_code == 405 and c.get("/assets/icon.png").status_code == 404
         home = c.get("/")
         assert home.status_code == 200 and 'rel="icon" href="/favicon.ico"' in home.text
-        assert home.text.count("<script") == 1 and '<script src="/copy.js" defer></script>' in home.text
+        assert re.findall(r"<script[^>]*>", home.text) == [f'<script src="/{n}.js?v={pages.ASSET_VERSION}" defer>' for n in ("copy", "scene")], "its own two and nothing inline"
         assert "img-src 'self'" in home.headers["content-security-policy"]
         assert "script-src 'self'" in home.headers["content-security-policy"]
         assert home.headers["x-frame-options"] == "DENY"

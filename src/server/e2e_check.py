@@ -44,7 +44,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
 
 EXPECTED_TOOLS = {"start_draft", "get_draft_status", "get_retention", "get_similar_shorts", "get_audience_brief", "get_swarm_review",
-                  "show_full_data", "get_room_data"}
+                  "show_full_data", "get_room_data", "add_trends"}
 FAKE_KEY = "AIzaFAKEKEY0000000000000000000000000000"
 VERDICTS = {"above", "typical", "below"}
 LEVELS = {"low", "medium", "high"}

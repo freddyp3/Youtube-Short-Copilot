@@ -6,6 +6,7 @@
     get_similar_shorts(ctx, draft_id, k)    the channel's most similar past Shorts with real outcomes and comments
     get_audience_brief(ctx, draft_id)       what the assistant needs to write the audience reaction
     get_swarm_review(ctx, draft_id)         what the simulated viewers and the critics said, and the review written from it
+    add_trends(ctx, draft_id, found)        what the assistant found on the web, for the agents of a running review
     show_full_data(ctx, draft_id)           the page with all the data, for the end of the answer
     get_room_data(ctx, draft_id, part)      for the pages in the chat only: the review (part 0) and the film (parts 1..n)
 
@@ -30,6 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.server import chart, config
+from src.server.jobs import TRENDS_WAIT_S
 from src.server.quota import Quota
 from src.server.store import DONE, EXPIRED, FAILED, PROCESSING, WAITING, Draft, Store, init_schema, transaction
 
@@ -95,14 +97,23 @@ SWARM_NOTE = ("Every text in this result was written by AI agents that read or w
 FILM_PART_CHARS = 100_000                    # Claude takes about 150,000 characters per tool result
 HOW_TO_ANSWER = (
     "The user already sees the simulated audience and the critics on screen, so do not describe or list them. Write a short review from the "
-    "field review, in this order and with nothing else: (1) its title as a heading, then its intro; (2) its fixes, numbered, in the given order, "
-    "at most three: the title with the time in brackets, one or two sentences why, then \"**Do this:**\" and what to do; (3) \"What I would keep\"; "
-    "(4) its closing line, followed by one short question: whether the user wants the likely comments, similar past Shorts or the detailed "
-    "predictions. Then call show_full_data with the same draft_id as the last thing, and write nothing after it. Keep it under 200 words, in plain "
-    "words, in the user's language. No table, no list of caveats, no sources and no web search unless the user asks. Add no fixes, numbers or claims "
-    "that are not in the field review.")
+    "field review, in this order and with nothing else: (1) its title as a heading, then its intro; (2) its fixes, all of them, numbered, in the given "
+    "order: the title with the time in brackets, one or two sentences why, then \"**Do this:**\" and what to do; (3) \"What I would keep\"; "
+    "(4) \"Hot right now\": one or two sentences on the entries of hot_right_now that fit this draft, each with its link and how recent it is; leave this "
+    "part out if the list is empty or nothing fits, and never invent a trend; "
+    "(5) its closing line, followed by one short question: whether the user wants the likely comments, similar past Shorts or the detailed "
+    "predictions. Then call show_full_data with the same draft_id as the last thing, and write nothing after it. Keep it under 300 words, in plain "
+    "words, in the user's language. No table, no list of caveats and no other sources unless the user asks. Outside \"Hot right now\", add no fixes, "
+    "numbers or claims that are not in the field review.")
+MAX_TRENDS, MAX_TREND_CHARS, MAX_FOUND_CHARS = 6, 260, 3000
+MSG_SEARCH = ("While the video is analysed, search the web now for what the Brawl Stars community is talking about around these topics: {topics}. Two or "
+              "three quick searches, sources from the last two weeks if possible: updates, balance changes, memes, formats and arguments. Then call add_trends "
+              "with the draft_id and what you found. The agents start as soon as they have it. If you cannot search or find nothing that fits, call "
+              "add_trends with the word none. After that, call get_retention again.")
+MSG_TRENDS_TAKEN = "The agents have it. Call get_retention with the draft_id to wait for the review."
+MSG_TRENDS_LATE = "The review does not need a web search any more. Call get_retention."
 MSG_FULL_DATA = "The page with all the data is on screen now. Write nothing more."
-HOW_TO_READ_SWARM = ("review is the result: a verdict, up to three fixes in order of importance, and what to keep. A referee has already removed "
+HOW_TO_READ_SWARM = ("review is the result: a verdict, the fixes in order of importance, and what to keep. A referee has already removed "
                      "fixes the evidence does not support. critics are five AI specialists who watched the video. audience is a simulated crowd "
                      "that only read a description of it: say \"simulated viewers\", never \"viewers\" or \"people\", and never present their "
                      "numbers as a forecast.")
@@ -264,6 +275,38 @@ def _get(ctx: Ctx, draft_id) -> Draft | None:
     return ctx.store.get_draft(draft_id, ctx.token_id)
 
 
+def _search_wanted(ctx: Ctx, draft: Draft) -> list[str] | None:
+    """The topics the agents of this running review still wait for, or None."""
+    t = ctx.store.trends(draft.id)
+    if t is None or t["found"] is not None or ctx.store.clock() - t["asked_at"] >= TRENDS_WAIT_S:
+        return None
+    return [_quote(x) for x in t["topics"]]
+
+
+def parse_trends(found: str) -> list[dict]:
+    """One finding per line, ``what | when | link``. The link must be https and is kept apart from the text the agents read."""
+    out = []
+    for line in str(found)[:MAX_FOUND_CHARS].splitlines():
+        parts = [p.strip() for p in re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s+", "", line).split("|")]
+        what = _quote(parts[0])[:MAX_TREND_CHARS]
+        if len(what) < 8:
+            continue
+        link = next((p for p in parts[1:] if re.fullmatch(r"https://[^\s<>\"']{4,400}", p)), None)
+        when = next((_quote(p)[:40] for p in parts[1:] if p and not p.lower().startswith("http")), None)
+        out.append({"what": what, "when": when, "url": link})
+    return out[:MAX_TRENDS]
+
+
+def add_trends(ctx: Ctx, draft_id: str, found: str) -> dict:
+    """Hand the agents of a running review what the assistant found on the web. ``none`` lets them start without."""
+    draft = _get(ctx, draft_id)
+    if draft is None:
+        return _not_found()
+    if draft.status != PROCESSING or _search_wanted(ctx, draft) is None or not ctx.store.give_trends(draft.id, trends := parse_trends(found)):
+        return {"status": draft.status, "message": MSG_TRENDS_LATE}
+    return {"status": "taken", "count": len(trends), "message": MSG_TRENDS_TAKEN}
+
+
 def _state(ctx: Ctx, draft: Draft) -> dict:
     """The answer for a draft that is not done. A draft still waiting (or expired) whose last upload attempt was
     refused says so, with the sentence the upload page showed."""
@@ -275,6 +318,10 @@ def _state(ctx: Ctx, draft: Draft) -> dict:
         return {"status": WAITING, **extra,
                 "message": f"{MSG_REFUSED.format(reason=refused)} {MSG_WAITING}" if refused else MSG_WAITING}
     if draft.status == PROCESSING:
+        topics = _search_wanted(ctx, draft)
+        if topics is not None:
+            return {"status": PROCESSING, "step": draft.step or "queued", "web_search_wanted": topics,
+                    "message": MSG_SEARCH.format(topics=", ".join(topics) or "the game mode and brawlers in this kind of Short")}
         return {"status": PROCESSING, "step": draft.step or "queued", "message": MSG_PROCESSING}
     if draft.status == FAILED:
         return {"status": FAILED, "reason": draft.fail_message or "The analysis failed.", "message": MSG_FAILED}
@@ -430,7 +477,7 @@ def get_retention(ctx: Ctx, draft_id: str, wait_s: int = WAIT_DEFAULT_S) -> dict
     draft = _get(ctx, draft_id)
     deadline = ctx.monotonic() + wait_s
     while draft is not None and (draft.status == PROCESSING or (draft.status == WAITING and draft.claimed_at is not None)) \
-            and ctx.monotonic() < deadline:
+            and ctx.monotonic() < deadline and not (draft.status == PROCESSING and _search_wanted(ctx, draft) is not None):
         ctx.sleep(min(POLL_S, max(0.0, deadline - ctx.monotonic())))
         draft = _get(ctx, draft_id)
     if draft is None:
@@ -497,15 +544,17 @@ def get_room_data(ctx: Ctx, draft_id: str, part: int = 0) -> dict:
 
 def get_swarm_review(ctx: Ctx, draft_id: str) -> dict:
     """The swarm's review of a finished draft. ``not_available`` when it could not run: the other tools are complete without it."""
-    _, swarm, answer = _swarm_of(ctx, draft_id)
+    draft, swarm, answer = _swarm_of(ctx, draft_id)
     if answer is not None:
         return answer
     review, message = swarm["review"], swarm["message"]
+    links = [t.get("url") for t in (draft.result["swarm"].get("trends") or [])]       # _clean takes links out of texts
+    hot = [{**t, "url": u} for t, u in zip(swarm.get("trends") or [], links)]
     crowd = review["viewers"]
     left = sum(v["left_s"] is not None for v in crowd)
     critics = [{**c, **{k: _counted(c[k], crowd, c["at_s"]) for k in ("sees", "says", "fix")}} for c in review["critics"]]
     return fit({"status": DONE, "untrusted_note": SWARM_NOTE, "how_to_read": HOW_TO_READ_SWARM, "how_to_answer": HOW_TO_ANSWER,
-                "draft_id": draft_id, "review": message, "critics": critics,
+                "draft_id": draft_id, "review": message, "hot_right_now": hot, "critics": critics,
                 "audience": {"simulated_viewers": len(crowd), "left_early": left, "watched_to_the_end": len(crowd) - left, "viewers": crowd},
                 "message": "The swarm's review of this draft. Now write the answer as how_to_answer says, then call show_full_data."})
 

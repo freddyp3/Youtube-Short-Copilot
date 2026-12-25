@@ -7,8 +7,10 @@ without it the pages point at the GitHub issues of the project instead.
 
 from __future__ import annotations
 
+import hashlib
 import html
 from collections.abc import Callable
+from pathlib import Path
 
 from starlette.requests import Request
 from starlette.responses import Response
@@ -55,9 +57,25 @@ COPY_JS = (
     b"a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';"
     b"document.body.appendChild(a);a.select();try{if(document.execCommand('copy'))ok();}finally{a.remove();}}"
     b"fallback();});"
+    b"(function(){var f=document.getElementById('demo');if(!f)return;document.documentElement.classList.add('js');"
+    b"function fit(){var d=f.contentDocument,m=d&&d.querySelector('main');if(!m)return;"
+    b"new ResizeObserver(function(){f.style.height=Math.ceil(m.getBoundingClientRect().height)+'px';}).observe(m);}"
+    b"f.addEventListener('load',fit);"
+    b"var o=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;o.unobserve(e.target);e.target.classList.add('in');"
+    b"if(e.target===f)f.src=f.getAttribute('data-src');});},{rootMargin:'0px 0px -22% 0px'});"
+    b"document.querySelectorAll('.reveal').forEach(function(e){o.observe(e);});})();"
 )
 
-EXTRA_STYLE = ""
+# in the scripts' addresses, so a browser never runs yesterday's script with today's page
+ASSET_VERSION = hashlib.sha256(COPY_JS + b"".join((Path(__file__).parent / "assets" / n).read_bytes() for n in ("swarm_bots.js", "swarm_scene.js"))).hexdigest()[:8]
+EXTRA_STYLE = (
+    ".home-scene{display:block;width:100%;aspect-ratio:5/4}.home-demo{display:block;width:100%;height:1500px;border:0}"
+    ".story{padding-top:16vh}.story p{margin:0;font-size:17px;line-height:1.55;color:var(--ink)}.story .story-me{display:table;margin-left:auto;max-width:85%;background:#e9ecf4;border-radius:16px;padding:11px 18px}"
+    ".story .story-it{margin:26vh 0 24vh;max-width:36ch}.js .reveal{opacity:0;transform:translateY(28px);transition:opacity .6s ease-out,transform .6s cubic-bezier(.2,.9,.3,1)}.js .reveal.in{opacity:1;transform:none}"
+    "@media (prefers-reduced-motion:reduce){.js .reveal{opacity:1;transform:none}.story{padding-top:44px}.story .story-it{margin:20px 0}}"
+    ".diagram{display:block;width:100%;height:auto;margin:10px 0 4px;border-radius:8px}"
+    ".nav-links a{white-space:nowrap}@media (max-width:520px){.nav-links{gap:16px}}"
+)
 
 
 def _contact(email: str | None) -> str:
@@ -108,7 +126,7 @@ def home_body(base_url: str, cfg) -> str:
         '<div class="home-split">'
         '<div>'
         '<h1 class="home-title">Check your Short before you post</h1>'
-        '<p class="lede">Catch slow openings, dead endings, and likely viewer reactions in Claude.</p>'
+        '<p class="lede">Statistical models trained on real retention curves predict where viewers leave. Then a swarm of AI agents plays your audience, reviews the video and tells you what to fix.</p>'
         '<div class="mcp-strip">'
         f'<span class="mcp-url mono">{mcp}</span>'
         f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL" title="Copy">'
@@ -116,34 +134,21 @@ def home_body(base_url: str, cfg) -> str:
         '</div>'
         '<p class="ed-note">Claude &rarr; Settings &rarr; Connectors &middot; <a href="/docs">Setup guide</a></p>'
         '</div>'
-        '<section aria-label="Sample output">'
-        '<svg viewBox="0 0 360 112" width="100%" height="112" role="img" aria-label="Predicted curve vs channel baseline">'
-        '<line x1="26" y1="14" x2="352" y2="14" stroke="rgba(26,34,56,.08)" stroke-dasharray="3 4"/>'
-        '<line x1="26" y1="48" x2="352" y2="48" stroke="rgba(26,34,56,.08)" stroke-dasharray="3 4"/>'
-        '<line x1="26" y1="82" x2="352" y2="82" stroke="rgba(26,34,56,.08)" stroke-dasharray="3 4"/>'
-        '<text x="0" y="17" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">100</text>'
-        '<text x="6" y="51" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">50</text>'
-        '<text x="12" y="85" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">0</text>'
-        '<path d="M30 14 C92 20, 162 36, 232 50 C282 58, 318 64, 348 68" fill="none" stroke="rgba(26,34,56,.26)" stroke-width="1.8" stroke-dasharray="5 5"/>'
-        '<path d="M30 12 C92 15, 158 32, 212 56 C252 74, 298 81, 348 85" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round"/>'
-        '<circle cx="212" cy="56" r="4.5" fill="#f7f8fb" stroke="#f97316" stroke-width="2.4"/>'
-        '<text x="30" y="102" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">0:00</text>'
-        '<text x="200" y="102" fill="#c2410c" font-size="10" font-weight="600" font-family="ui-monospace,Menlo,monospace">0:14</text>'
-        '<text x="326" y="102" fill="#677084" font-size="10" font-family="ui-monospace,Menlo,monospace">0:24</text>'
-        '</svg>'
-        '<div class="rep-rows">'
-        '<div class="rep-row"><span>Opening</span><b class="good">Above typical</b></div>'
-        '<div class="rep-row"><span>Middle</span><b>Typical</b></div>'
-        '<div class="rep-row"><span>Ending</span><b class="bad">Below typical</b></div>'
-        '</div></section></div>'
+        '<canvas class="home-scene" id="scene" width="1000" height="800" role="img" aria-label="Little robots ride the graph of a video. Some leave at a drop until two critics cut the slow part out."></canvas>'
+        '</div>'
         '<section class="steps-strip" aria-label="Workflow">'
         '<div class="step-item"><span class="step-k mono">01 Connect</span>'
         '<p>Add the connector URL in Claude and sign in with Google.</p></div>'
         '<div class="step-item"><span class="step-k mono">02 Upload</span>'
         f'<p>Send an {cfg.MIN_DURATION_S:g}&ndash;{cfg.MAX_DURATION_S:g}s draft through a one-time link. The video is deleted right after.</p></div>'
-        '<div class="step-item"><span class="step-k mono">03 Publish plan</span>'
-        '<p>Get a retention graph, drop-off timestamps, edits, and viewer themes.</p></div>'
+        '<div class="step-item"><span class="step-k mono">03 Fix</span>'
+        '<p>See who swipes away and when, what the critics say, and what to change.</p></div>'
         '</section>'
+        '<section class="story" aria-label="Demo">'
+        '<p class="story-me reveal">I uploaded the draft. Is it ready to post?</p>'
+        '<p class="story-it reveal">I\u2019ll send in a swarm of AI agents to watch it first.</p>'
+        '<iframe class="home-demo reveal" id="demo" data-src="/demo?embed" title="Demo: a swarm reviews a Brawl Stars Short"></iframe>'
+        '<noscript><p><a href="/demo">Watch the demo</a></p></noscript></section>'
     )
 
 
@@ -155,14 +160,15 @@ def home_response(base_url: str, cfg, style: str, security_headers: dict) -> Res
         home_body(base_url, cfg),
         style,
         home_mode=True,
-        extra_body='<script src="/copy.js" defer></script>',
+        extra_body=f'<script src="/copy.js?v={ASSET_VERSION}" defer></script><script src="/scene.js?v={ASSET_VERSION}" defer></script>',
     )
     return _html_response(body, security_headers, script_src="'self'")
 
 
 def _html_response(body: str, security_headers: dict, *, script_src: str | None = None, img_src: str = "'self'") -> Response:
     headers = {**security_headers, "Cache-Control": "public, max-age=3600"}
-    csp = f"default-src 'none'; img-src {img_src}" + (f"; script-src {script_src}" if script_src else "")
+    frame = "; frame-src 'self'" if script_src == "'self'" else ""          # the landing page shows the demo in a frame
+    csp = f"default-src 'none'{frame}; img-src {img_src}" + (f"; script-src {script_src}" if script_src else "")
     headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("default-src 'none'", csp)
     return Response(body, media_type="text/html; charset=utf-8", headers=headers)
 
@@ -173,13 +179,16 @@ def docs_body(base_url: str, cfg) -> str:
     return (
         '<article class="ed-article">'
         '<h1>How YouTube Short Copilot works</h1>'
-        '<p class="lede">Checks a draft Brawl Stars YouTube Short in Claude before you post.</p>'
-        '<h2>What it returns</h2>'
+        '<p class="lede">Checks a draft Brawl Stars YouTube Short in Claude before you post. <a href="/demo">Watch the demo</a>.</p>'
+        '<h2>What happens to a draft</h2>'
+        '<img class="diagram" src="/architecture.png" width="1634" height="800" alt="A draft goes from Claude to the server. Gemini and FFmpeg describe it, trained models '
+        'predict retention, a swarm of agents reviews it, and the review plays inside Claude.">'
         '<ul>'
-        '<li>Retention graph and opening, middle, and ending verdicts vs. Shorts of the same length.</li>'
-        '<li>Likely drop-off timestamps with reasons, plus expected rewatch level.</li>'
-        '<li>Closest past Shorts, their real comments, and a simulated audience brief.</li>'
-        '<li>A swarm of AI agents: 21 simulated viewers and five critics, boiled down to at most three fixes.</li>'
+        '<li><b>Describe.</b> Gemini writes down the video second by second; code measures cuts and length.</li>'
+        '<li><b>Predict.</b> Models trained on 235 Shorts of one Brawl Stars channel predict how the opening, middle and ending hold viewers, and where they leave.</li>'
+        '<li><b>Audience research.</b> Similar past Shorts, the real comments under them, and a web search by Claude for what the Brawl Stars community talks about right now.</li>'
+        '<li><b>Simulate.</b> 21 AI viewers read the description and decide when to swipe. They are simulated, not real people.</li>'
+        '<li><b>Review.</b> Five AI critics watch the video itself. A referee throws out fixes without evidence and ranks the rest.</li>'
         '</ul>'
         '<h2>Connect</h2>'
         '<ul>'
@@ -201,6 +210,7 @@ def docs_body(base_url: str, cfg) -> str:
         '<tr><td><code>get_similar_shorts</code></td><td>Closest past Shorts and top comments</td></tr>'
         '<tr><td><code>get_audience_brief</code></td><td>Draft summary and comment themes</td></tr>'
         '<tr><td><code>get_swarm_review</code></td><td>Ranked fixes, critics, and simulated viewers, shown as a room in the chat</td></tr>'
+        '<tr><td><code>add_trends</code></td><td>Takes what Claude found on the web, for the critics</td></tr>'
         '<tr><td><code>show_full_data</code></td><td>The page with all the data</td></tr>'
         '</tbody></table>'
         '</article>'
@@ -244,7 +254,13 @@ def demo_route(security_headers: dict, on_request: Callable[[Request, str], None
         if on_request:
             on_request(request, "/demo")
         page, hashes = demo_page()
+        embedded = "embed" in request.query_params
+        if embedded:                                    # inside the landing page, which is always light
+            page = page.replace("</head>", "<style>:root{color-scheme:light}body{background:transparent}main{max-width:none;padding:0}main>.me,main>.me+p{display:none}.card:first-of-type{margin-top:0}</style></head>", 1)
         response = _html_response(page, security_headers, script_src=hashes, img_src="'self' data:")
+        if embedded:                                    # only this site itself may frame it
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'")
         response.headers["Cache-Control"] = "no-cache"  # a changed demo shows at once
         return response
 

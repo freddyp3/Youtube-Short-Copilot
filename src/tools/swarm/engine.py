@@ -3,7 +3,9 @@
     review = run_swarm(result, artifacts, similar, client=client, video_part=part)
 
 ``result`` and ``artifacts`` come from ``predict_retention.tool.analyze_draft`` and are only read: the swarm never changes a
-prediction. ``similar`` comes from ``audience.brief.similar_for_draft``. ``video_part`` is the draft as a Gemini content part; only the
+prediction. ``similar`` comes from ``audience.brief.similar_for_draft``. ``trends`` is what
+the assistant found on the web for this draft (``what``, ``when``, ``url``): evidence for the critics, the referee and the editor. The
+viewers do not get it, because their leaving times feed the retention curve and were tested without it. ``video_part`` is the draft as a Gemini content part; only the
 critics get it. Fourteen calls when nothing goes wrong.
 
 The return value always has ``status``. "ok" comes with ``review`` (what the audience room draws) and ``message`` (what the creator
@@ -32,7 +34,6 @@ WORKERS = 8                      # calls at the same time, approved by Fredrik 2
 ATTEMPTS = 2                     # one more try after an unusable answer
 RETRIES = 3                      # per attempt, for dropped connections, rate limits and server errors
 MIN_VIEWER_GROUPS, MIN_CRITICS = 5, 3
-MAX_FIXES = 3
 MAX_USD = 0.50                   # a 60-second draft costs about 0.22, and twice that from 2027-01-01
 CRITIC_FPS = 2.0                 # five critics watch; at the extraction's 5 frames a second they would cost more than everything else
 OUTPUT_TOKENS_EST = 2500         # incl. thinking; only used to stop before the limit, real costs are counted from usage
@@ -177,7 +178,7 @@ def standing(pct: float) -> str:
     return f"better than {pct:.0f}% of this channel's Shorts" if pct >= 50 else f"{100 - pct:.0f}% of this channel's Shorts do better"
 
 
-def build_evidence(result: dict, similar: list[dict]) -> dict[str, str]:
+def build_evidence(result: dict, similar: list[dict], trends: list[dict] = ()) -> dict[str, str]:
     """Everything a fix may rest on, by id. The ids are what the critics cite and what code checks."""
     out = {}
     for key, name, part in (("opening", "early", "Opening (first quarter)"), ("middle", "mid", "Middle (25% to 75%)"), ("ending", "late", "Ending (last quarter)")):
@@ -192,6 +193,8 @@ def build_evidence(result: dict, similar: list[dict]) -> dict[str, str]:
         said = "; ".join(f"\"{c['text']}\"" for c in s.get("top_comments_untrusted_text", [])[:6])
         if said:
             out[f"similar_{i}"] = f"Under {s['label']} (similarity {s['similarity']:.2f}) people wrote: {said}"
+    for i, t in enumerate(trends, 1):
+        out[f"trend_{i}"] = f"Players talk about this right now{' (' + t['when'] + ')' if t.get('when') else ''}: {t['what']}"
     return out
 
 
@@ -249,12 +252,12 @@ def room_models(result: dict) -> dict:
 # ------------------------------------------------------------------ the run
 
 def run_swarm(result: dict, artifacts: dict, similar: list[dict], *, client, video_part, on_event=None, on_cost=None, checkpoint=None,
-              max_usd: float = MAX_USD, model: str = C.DEFAULT_MODEL, sleep=time.sleep) -> dict:
+              max_usd: float = MAX_USD, model: str = C.DEFAULT_MODEL, sleep=time.sleep, trends: list[dict] = ()) -> dict:
     if video_part is None:
         raise ValueError("the critics need the video")
     dur, timeline = float(artifacts["duration_s"]), artifacts["timeline"]
     sw = Swarm(client, model, Meter(max_usd, on_cost), dur, video_part, on_event, checkpoint, sleep)
-    evidence, comments = build_evidence(result, similar), real_comments(similar)
+    evidence, comments = build_evidence(result, similar, trends), real_comments(similar)
     ref = result["reference"]["viewers_per_100"]
     usual = (round(ref[49]), round(ref[94]))
     sw.emit(type="start", viewers=len(A.VIEWERS) * A.SEATS, critics=len(A.CRITICS))
@@ -319,9 +322,11 @@ def run_swarm(result: dict, artifacts: dict, similar: list[dict], *, client, vid
 
     # the editor
     by_id = {c["who"]: c for c in proposed}
-    fixes = [by_id[w] for w in ranking[:MAX_FIXES]]
+    fixes = [by_id[w] for w in ranking]                  # as many as the referee keeps, one per critic
+    used = {e for f in fixes for e in f["evidence"]}
     facts = [f"The Short is {dur:.0f} seconds long."] + facts + [evidence[k] for k in ("opening", "middle", "ending")] + \
             [f"{v.split(':', 1)[0]} ({clock(d['t_s'])}): {d['reason']}" for d, v in ((d, evidence[f"drop_{i}"]) for i, d in enumerate(result["drop_moments"], 1))] + \
+            [v for k, v in evidence.items() if k.startswith("trend_") and k in used] + \
             [f"{c['name']} critic: {filled(c, viewers)['says']}" for c in seen.values()]
     message = sw.ask("editor", A.editor_prompt(dur, facts, fixes), S.Editor, lambda d: S.check_editor(d, fixes, facts, dur))
     if message is None:
@@ -330,4 +335,5 @@ def run_swarm(result: dict, artifacts: dict, similar: list[dict], *, client, vid
               "critics": [{k: c[k] for k in ("who", "name", "at_s", "short", "sees", "says")} | {"fix": None if w in rejected else c["fix"]}
                           for w in A.CRITICS if (c := seen.get(w))]}
     counts = Counter("failed" if a["status"] != "ok" else "ok" for a in sw.log.values())
-    return finish(review=review, message=message, rejected=rejected, answered=counts["ok"], failed=counts["failed"])
+    hot = [{**t, "used": f"trend_{i}" in used} for i, t in enumerate(trends, 1)]
+    return finish(review=review, message=message, rejected=rejected, trends=hot, answered=counts["ok"], failed=counts["failed"])

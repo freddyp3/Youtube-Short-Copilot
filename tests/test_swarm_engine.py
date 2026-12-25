@@ -59,7 +59,7 @@ def test_a_normal_run_makes_fourteen_calls_and_fills_the_room():
     assert len(r["viewers"]) == 21 and [c["who"] for c in r["critics"]] == list(A.CRITICS)
     assert {v["who"] for v in r["viewers"][:7]} == set(A.VIEWERS), "one of each kind first"
     assert r["models"]["percentile"] == {"early": 97, "mid": 21, "late": 1} and r["models"]["drops"] == [12.0, 4.0]
-    assert out["message"]["title"] and len(out["message"]["fixes"]) == 3
+    assert out["message"]["title"] and len(out["message"]["fixes"]) == 4, "every fix the referee keeps"
     assert out["cost_usd"] == pytest.approx(sum(a["cost_usd"] for a in out["agents"].values()))
 
 

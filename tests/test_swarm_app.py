@@ -157,7 +157,7 @@ def test_users_are_told_that_pictures_are_kept(tmp_path):
 
 def test_the_short_answer_is_asked_for_and_the_long_one_is_only_the_fallback():
     text = " ".join(A.INSTRUCTIONS.split())
-    assert "then call show_full_data as the last thing. Stop there." in text
+    assert "then call show_full_data as the last thing. Stop there." in text and "web_search_wanted" in text and "add_trends" in text
     assert "Only if there is no swarm review, go on with steps 5 to 7" in text and "when there is no swarm review" in text
-    for part in ("title as a heading", "Do this:", "What I would keep", "Add no fixes, numbers or claims", "under 200 words"):
+    for part in ("title as a heading", "Do this:", "What I would keep", "add no fixes, numbers or claims", "under 300 words", "Hot right now", "never invent a trend"):
         assert part in tools.HOW_TO_ANSWER

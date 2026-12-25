@@ -115,12 +115,12 @@ Workflow for one draft:
 the video yourself; the user uploads it on that page (mp4, mov or webm; 8 to 60 seconds; vertical or square; up to 100 MB). The link works \
 once and for 30 minutes.
 2. Wait until the user says the upload is done. The analysis then runs in the background.
-3. Call get_retention with the draft_id. If it answers "processing", call it again. If it answers "failed", tell \
-the user the reason.
+3. Call get_retention with the draft_id. If it answers "processing", call it again. When the answer has \
+web_search_wanted, do that web search at once and pass what you found on with add_trends: a swarm of AI agents reviews \
+the draft and starts when it has your findings. Then call get_retention again. If it answers "failed", tell the user the reason.
 4. When get_retention is done and says swarm_review_available is true, call get_swarm_review once with the same \
 draft_id, write the short review its how_to_answer describes, then call show_full_data as the last thing. Stop there. \
-Use get_similar_shorts, get_audience_brief and web search only when the user then asks for comments, trends, similar \
-Shorts or details.
+Do not search the web again for it. Use get_similar_shorts and get_audience_brief only when the user then asks for comments, similar Shorts or details.
 Only if there is no swarm review, go on with steps 5 to 7. Do not mention that it is missing.
 5. Call get_similar_shorts and get_audience_brief with the same draft_id.
 6. For the audience reaction follow the three steps in writing_rules of the audience brief: brainstorm what to \
@@ -143,7 +143,7 @@ below usual), the main reason in plain words (including any relevant timing from
 clear premise or post-payoff tail), and the evidence grade in two or three words.
 - "Where viewers leave": the two drop moments as timestamps (like 0:07) with the reason, the larger loss marked \
 ("Main drop").
-- "Fix before posting": at most three concrete edits, each tied to a second of the video, highest impact first \
+- "Fix before posting": concrete edits, each tied to a second of the video, highest impact first \
 (check the opening hook in 0:00-0:03 and trimming dead tail or tightening the ending loop whenever supported by \
 the tool results). Take them from the advice, reasons and pacing_snapshot in get_retention; do not add fixes of your own.
 - "Ideas to make it stronger": up to three ideas that go beyond cutting and trimming, each one grounded in a \
@@ -230,11 +230,20 @@ TOOLS: dict[str, types.Tool] = {t.name: t for t in (
         input_schema=_schema({"draft_id": _DRAFT_ID}, ["draft_id"]), annotations=_READ_ONLY),
     types.Tool(
         name="get_swarm_review", title="Swarm review",
-        description="Get what a swarm of AI agents made of the finished draft: up to three ranked fixes with the reason and "
+        description="Get what a swarm of AI agents made of the finished draft: ranked fixes with the reason and "
                     "what to do, five specialised critics who watched the video, and 21 simulated viewers with the second "
                     "each one left and their comments. Shows the audience and the critics on screen. The viewers are "
                     "simulated, not real people. Call it once, when get_retention is done.",
         input_schema=_schema({"draft_id": _DRAFT_ID}, ["draft_id"]), annotations=_READ_ONLY, _meta=swarm_app.tool_meta("room")),
+    types.Tool(
+        name="add_trends", title="What is hot right now",
+        description="Give the AI agents what you found on the web about this draft's topics, so they know what the Brawl Stars community talks "
+                    "about right now. Call it when an answer has web_search_wanted, once per draft, before the review starts.",
+        input_schema=_schema({"draft_id": _DRAFT_ID,
+                              "found": {"type": "string", "minLength": 1, "maxLength": tools.MAX_FOUND_CHARS,
+                                        "description": "One finding per line: what people talk about | when | https link. At most six lines, in your own "
+                                                       "words. Write none if you found nothing."}}, ["draft_id", "found"]),
+        annotations=types.ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False)),
     types.Tool(
         name="show_full_data", title="Full data",
         description="Show the page with all the data behind a swarm review: the predicted curve and why each simulated viewer "
@@ -251,7 +260,7 @@ TOOLS: dict[str, types.Tool] = {t.name: t for t in (
 TOOL_FUNCTIONS: dict[str, Callable[..., dict]] = {
     "start_draft": tools.start_draft, "get_draft_status": tools.get_draft_status, "get_retention": tools.get_retention,
     "get_similar_shorts": tools.get_similar_shorts, "get_audience_brief": tools.get_audience_brief,
-    "get_swarm_review": tools.get_swarm_review, "show_full_data": tools.show_full_data, "get_room_data": tools.get_room_data}
+    "get_swarm_review": tools.get_swarm_review, "add_trends": tools.add_trends, "show_full_data": tools.show_full_data, "get_room_data": tools.get_room_data}
 SCREEN_TOOLS = ("get_swarm_review", "show_full_data")     # their result comes with the data the page draws
 
 MSG_LINK_GONE = "This upload link is not valid any more. Go back to the chat and ask for a new one."
@@ -1447,7 +1456,9 @@ def oauth_routes(state: AppState) -> list[Route]:
 ASSETS = Path(__file__).parent / "assets"
 ICON_FILES = {"/icon.png": ("icon.png", "image/png"), "/apple-touch-icon.png": ("icon.png", "image/png"),
               "/icon.svg": ("icon.svg", "image/svg+xml"), "/favicon.svg": ("icon.svg", "image/svg+xml"),
-              "/favicon.ico": ("favicon.ico", "image/x-icon")}
+              "/favicon.ico": ("favicon.ico", "image/x-icon"),
+              "/room.jpg": ("room.jpg", "image/jpeg"), "/architecture.png": ("architecture.png", "image/png"),
+              "/scene.jpg": ("scene.jpg", "image/jpeg")}
 
 
 def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[Route]:
@@ -1468,6 +1479,8 @@ def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[
         info.route, info.outcome = "/", "home"
         return pages.home_response(base_url, cfg, STYLE, SECURITY_HEADERS)
 
+    scene = b"\n".join((ASSETS / name).read_bytes() for name in ("swarm_bots.js", "swarm_scene.js"))
+
     async def copy_js(request: Request) -> Response:
         info: RequestInfo = request.scope["so"]
         info.route, info.outcome = "/copy.js", "asset"
@@ -1481,9 +1494,23 @@ def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[
             },
         )
 
+    async def scene_js(request: Request) -> Response:
+        info: RequestInfo = request.scope["so"]
+        info.route, info.outcome = "/scene.js", "asset"
+        return Response(
+            scene,
+            media_type="text/javascript; charset=utf-8",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "public, max-age=86400",
+                "Cross-Origin-Resource-Policy": "same-origin",
+            },
+        )
+
     return [
         Route("/", home, methods=["GET"]),
         Route("/copy.js", copy_js, methods=["GET"]),
+        Route("/scene.js", scene_js, methods=["GET"]),
         *(route(path, name, mime) for path, (name, mime) in ICON_FILES.items()),
     ]
 
@@ -1627,7 +1654,7 @@ def build_app(cfg: config.Config, *, analyze: Callable | None = None, warm: Call
 
 # --------------------------------------------------------------------------------------------- fake analysis (local)
 
-def fake_analyze(video_path, api_key=None, on_cost=None, on_step=None, delay_s: float = 2.0):
+def fake_analyze(video_path, api_key=None, on_cost=None, on_step=None, delay_s: float = 2.0, trends=None):
     """Realistic canned Brawl Stars analysis for local demo runs (SO_FAKE_ANALYSIS=1). Same schema as
     ``analyze_draft`` without any Gemini call or library lookup."""
     for step in ("measuring", "describing", "judging", "modelling"):
@@ -1719,7 +1746,12 @@ def fake_analyze(video_path, api_key=None, on_cost=None, on_step=None, delay_s: 
     from src.tools.swarm import review
     from src.tools.swarm.fake import FakeGemini
 
-    result = review.add_swarm(result, artifacts, fake_similar(artifacts), client=FakeGemini(), video_part=object(), on_step=on_step)
+    if trends is not None:
+        trends.ask(["Mortis", "Brawl Ball"])
+        if on_step:
+            on_step(review.SEARCH_STEP)
+    result = review.add_swarm(result, artifacts, fake_similar(artifacts), client=FakeGemini(), video_part=object(), on_step=on_step,
+                              trends=trends.wait() if trends is not None else [])
     if video_path is not None and (film := review.make_film(Path(video_path), dur)):
         artifacts["film"] = film
     return SimpleNamespace(result=result, artifacts=artifacts, cost_usd=0.02)

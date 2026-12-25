@@ -64,6 +64,12 @@ CREATE TABLE IF NOT EXISTS review_stages (
     value_json TEXT NOT NULL,
     PRIMARY KEY (video_sha256, draft_id, stage)
 );
+CREATE TABLE IF NOT EXISTS trends (
+    draft_id TEXT PRIMARY KEY,
+    topics_json TEXT NOT NULL,
+    asked_at REAL NOT NULL,
+    found_json TEXT
+);
 """
 _COLUMNS = ("id, token_id, upload_id, created_at, upload_expires_at, claimed_at, status, step, fail_code, "
             "fail_message, paid_by, cost_usd, result_json, artifacts_json, started_at, finished_at, video_sha256, attempts")
@@ -280,6 +286,24 @@ class Store:
             return con.execute("DELETE FROM review_stages WHERE draft_id NOT IN (SELECT id FROM drafts WHERE status = ?)",
                                (PROCESSING,)).rowcount
 
+    def ask_trends(self, draft_id: str, topics: list[str]) -> None:
+        """Ask the assistant to look these topics up on the web for a running review. A second attempt asks nothing new."""
+        with transaction(self.db_path) as con:
+            con.execute("INSERT OR IGNORE INTO trends (draft_id, topics_json, asked_at) VALUES (?, ?, ?)", (draft_id, json.dumps(topics), self.clock()))
+
+    def trends(self, draft_id: str) -> dict | None:
+        """``{"topics", "asked_at", "found"}``; ``found`` is None until the assistant has answered."""
+        con = connect(self.db_path)
+        try:
+            row = con.execute("SELECT topics_json, asked_at, found_json FROM trends WHERE draft_id = ?", (draft_id,)).fetchone()
+        finally:
+            con.close()
+        return None if row is None else {"topics": json.loads(row[0]), "asked_at": row[1], "found": None if row[2] is None else json.loads(row[2])}
+
+    def give_trends(self, draft_id: str, found: list[dict]) -> bool:
+        """Keep the assistant's findings. The first answer counts; False if there was no question or it was answered."""
+        return self._update("UPDATE trends SET found_json = ? WHERE draft_id = ? AND found_json IS NULL", (json.dumps(found), draft_id))
+
     def set_step(self, draft_id: str, step: str) -> bool:
         return self._update("UPDATE drafts SET step = ? WHERE id = ? AND status = ?",
                             (str(step)[:MAX_STEP_CHARS], draft_id, PROCESSING))
@@ -338,4 +362,5 @@ class Store:
             deleted = [{"id": i, "token_id": t, "artifacts": json.loads(a) if a else {}} for i, t, a in con.execute(
                 f"SELECT id, token_id, artifacts_json FROM drafts WHERE {old}", (cutoff, DONE, FAILED, EXPIRED))]
             con.execute(f"DELETE FROM drafts WHERE {old}", (cutoff, DONE, FAILED, EXPIRED))
+            con.execute("DELETE FROM trends WHERE draft_id NOT IN (SELECT id FROM drafts)")
         return {"expired": expired, "interrupted": self.fail_interrupted(self.job_stale_s, now), "deleted": deleted}

@@ -9,10 +9,15 @@ def test_pages_are_public_and_linked_from_home(tmp_path):
         copy_js = c.get("/copy.js")
         assert 'href="/docs"' in home.text and 'href="/privacy"' in home.text
         docs, privacy = c.get("/docs"), c.get("/privacy")
+        for path, kind in (("/room.jpg", "image/jpeg"), ("/architecture.png", "image/png"), ("/scene.jpg", "image/jpeg")):
+            assert c.get(path).status_code == 200 and c.get(path).headers["content-type"] == kind
     assert home.status_code == copy_js.status_code == docs.status_code == privacy.status_code == 200
     assert f"{BASE}/mcp" in home.text and "01 Connect" in home.text and "RESULTS.md" not in home.text
-    assert "Catch slow openings, dead endings, and likely viewer reactions in Claude." in home.text
-    assert f'data-copy="{BASE}/mcp"' in home.text and '<script src="/copy.js" defer></script>' in home.text
+    assert "Check your Short before you post" in home.text and home.text.index('/mcp"') < home.text.index("Setup guide") < home.text.index("I uploaded the draft") < home.text.index("send in a swarm") < home.text.index('data-src="/demo?embed"')
+    text = home.text.split("<main")[1]
+    assert "swarm" in text and "tatistical models" in text and "21" not in text and " five " not in text.lower()
+    assert "they are simulated" in docs.text.lower() and 'src="/architecture.png"' in docs.text
+    assert f'data-copy="{BASE}/mcp"' in home.text and '<script src="/copy.js?v=' in home.text
     assert "script-src 'self'" in home.headers["content-security-policy"]
     assert home.headers["x-frame-options"] == "DENY"
     assert copy_js.headers["content-type"].startswith("text/javascript")
@@ -36,3 +41,14 @@ def test_contact_email_is_shown_escaped(tmp_path):
     with client_of(Env(tmp_path, contact_email='me@example.org"><b>')) as c:
         text = c.get("/privacy").text
     assert "mailto:me@example.org&quot;&gt;&lt;b&gt;" in text and '"><b>' not in text
+
+
+def test_only_this_site_may_frame_the_demo(tmp_path):
+    with client_of(Env(tmp_path)) as c:
+        home, alone, inside = c.get("/"), c.get("/demo"), c.get("/demo?embed")
+        scene = c.get("/scene.js")
+    assert scene.status_code == 200 and "drawImage" in scene.text and "fetch(" not in scene.text and 'id="scene"' in home.text and "/scene.js" in home.text
+    assert "frame-src 'self'" in home.headers["content-security-policy"]
+    assert alone.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in alone.headers["content-security-policy"]
+    assert inside.headers["x-frame-options"] == "SAMEORIGIN" and "frame-ancestors 'self'" in inside.headers["content-security-policy"]
+    assert "script-src 'sha256-" in inside.headers["content-security-policy"]

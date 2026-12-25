@@ -31,6 +31,7 @@ from src.tools.swarm import agents as A, curve, engine as E
 log = logging.getLogger(__name__)
 K_SIMILAR = 5
 STEP = "simulated audience"
+SEARCH_STEP = "waiting for the web search"
 FALLBACK_ERROR = "the simulated audience could not run"
 FILM_FRAMES, FILM_COLS, FILM_PER_S = 120, 10, 6.0
 _ONE = threading.Lock()
@@ -56,6 +57,12 @@ def expected_cost(dur: float, model: str = C.DEFAULT_MODEL, day: str | None = No
     return nominal_cost(model, int(len(A.CRITICS) * E.video_tokens(dur) + calls * (700 + 55 * dur)), 12_000, day)
 
 
+def topics_of(timeline: list[dict]) -> list[str]:
+    from src.tools.audience.brief import search_hints
+
+    return search_hints(timeline)
+
+
 @contextlib.contextmanager
 def key_hidden(secret: str | None):
     """While this runs, the key is replaced in every log record (the same guard the analysis uses)."""
@@ -72,6 +79,30 @@ def key_hidden(secret: str | None):
             T._SECRETS[secret] -= 1
             if T._SECRETS[secret] <= 0:
                 del T._SECRETS[secret]
+
+
+class Tap:
+    """Passes the analysis' checkpoint through and tells when the second-by-second description is there."""
+
+    def __init__(self, inner, on_timeline):
+        self.inner, self.on_timeline = inner, on_timeline
+
+    def _seen(self, stage: str, rec) -> None:
+        if stage == "extract_v3" and rec:
+            try:
+                self.on_timeline(rec["result"]["timeline"])
+            except Exception as e:                       # the search is an extra, never a reason to fail
+                log.warning("could not ask for a web search: %s", type(e).__name__)
+
+    def get(self, stage: str):
+        rec = self.inner.get(stage) if self.inner is not None else None
+        self._seen(stage, rec)
+        return rec
+
+    def put(self, stage: str, value) -> None:
+        if self.inner is not None:
+            self.inner.put(stage, value)
+        self._seen(stage, value)
 
 
 def add_swarm(result: dict, artifacts: dict, similar: list[dict], *, client, video_part, state=None, on_cost=None, on_step=None, checkpoint=None,
@@ -102,12 +133,12 @@ def add_swarm(result: dict, artifacts: dict, similar: list[dict], *, client, vid
         except Exception as e:
             log.warning("the curve stays as it was: %s", type(e).__name__)
     review = {**out["review"], "models": E.room_models(result)}
-    swarm = {"status": "ok", "review": review, "message": out["message"], "rejected": out["rejected"], "model": out["model"],
+    swarm = {"status": "ok", "review": review, "trends": out["trends"], "message": out["message"], "rejected": out["rejected"], "model": out["model"],
              "answered": out["answered"], "failed": out["failed"], "curve_redrawn": moved}
     return {**result, "swarm": json.loads(json.dumps(swarm, allow_nan=False))}
 
 
-def _swarm(video: Path, done: T.DraftAnalysis, client, on_cost, on_step, checkpoint, budget_usd: float) -> tuple[dict, dict | None]:
+def _swarm(video: Path, done: T.DraftAnalysis, client, on_cost, on_step, checkpoint, budget_usd: float, trends=None) -> tuple[dict, dict | None]:
     """(the result with the swarm in it, the film)"""
     from src.tools.audience import brief
 
@@ -116,6 +147,9 @@ def _swarm(video: Path, done: T.DraftAnalysis, client, on_cost, on_step, checkpo
     if expected_cost(dur) > limit:
         return {**done.result, "swarm": {"status": "fallback", "reason": "the limit per draft leaves no room for it"}}, None
     similar = brief.similar_for_draft(done.artifacts, K_SIMILAR)
+    if trends is not None and on_step:
+        on_step(SEARCH_STEP)
+    hot = trends.wait() if trends is not None else []
     with _ONE, tempfile.TemporaryDirectory(prefix="swarm_") as tmp:
         if on_step:
             on_step(STEP)
@@ -124,15 +158,16 @@ def _swarm(video: Path, done: T.DraftAnalysis, client, on_cost, on_step, checkpo
             blind = T.blind_copy(video, Path(tmp))
             part = E.video_part(client, blind, uploads)
             result = add_swarm(done.result, done.artifacts, similar, client=client, video_part=part, state=T.state(), on_cost=on_cost,
-                               on_step=on_step, checkpoint=checkpoint, max_usd=limit)
+                               on_step=on_step, checkpoint=checkpoint, max_usd=limit, trends=hot)
             return result, make_film(blind, dur) if result["swarm"]["status"] == "ok" else None
         finally:
             T.delete_uploads(client, uploads)
 
 
 def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=None, on_step=None, *, client=None, checkpoint=None,
-                  budget_usd: float = math.inf) -> T.DraftAnalysis:
-    """The original analysis plus the swarm. ``budget_usd`` is what the whole draft may cost, earlier attempts included."""
+                  budget_usd: float = math.inf, trends=None) -> T.DraftAnalysis:
+    """The original analysis plus the swarm. ``budget_usd`` is what the whole draft may cost, earlier attempts included.
+    ``trends`` (``ask(topics)``, ``wait()``) is the web search the assistant does for this draft while the analysis runs."""
     lock, spent = threading.Lock(), [0.0]
 
     def paid(usd: float) -> None:
@@ -141,13 +176,14 @@ def analyze_draft(video_path: str | Path, api_key: str | None = None, on_cost=No
         if on_cost:
             on_cost(usd)
 
-    done = T.analyze_draft(video_path, api_key=api_key, on_cost=paid, on_step=on_step, client=client, checkpoint=checkpoint)
+    done = T.analyze_draft(video_path, api_key=api_key, on_cost=paid, on_step=on_step, client=client,
+                           checkpoint=Tap(checkpoint, lambda timeline: trends.ask(topics_of(timeline))) if trends is not None else checkpoint)
     before = float(getattr(checkpoint, "already_spent", 0.0) or 0.0)
     film = None
     secret = None if client is not None else api_key if api_key is not None else os.environ.get("GEMINI_API_KEY_PAID")
     try:
         with key_hidden(secret):
-            result, film = _swarm(Path(video_path), done, client or new_genai_client(secret), paid, on_step, checkpoint, budget_usd - before - spent[0])
+            result, film = _swarm(Path(video_path), done, client or new_genai_client(secret), paid, on_step, checkpoint, budget_usd - before - spent[0], trends)
     except Exception as e:                               # only the class: the text can hold a path or a key
         log.warning("swarm failed, the original review is kept: %s", type(e).__name__)
         result = {**done.result, "swarm": {"status": "fallback", "reason": FALLBACK_ERROR}}

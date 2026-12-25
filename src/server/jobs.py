@@ -25,6 +25,7 @@ import inspect
 import logging
 import math
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
@@ -42,6 +43,7 @@ MSG_FAILED = "The analysis failed. Nothing was charged to your daily limit beyon
 MSG_USER_BUSY = "Another draft of yours is still being analysed. Wait until it is finished, then upload again."
 MSG_SERVER_BUSY = "The server is busy with other drafts right now. Please try again in a minute."
 STARTING = "starting"
+TRENDS_WAIT_S = 180.0                    # the swarm starts without the web search after this long
 WARM_WAIT_S = 900.0
 KEY_ERROR_CODES = (401, 403, 429)
 KEY_ERROR_CLASSES = ("DailyQuotaExceeded", "PermissionDenied", "Unauthenticated", "ResourceExhausted")
@@ -127,7 +129,27 @@ class Checkpoint:
             log.warning("could not keep a stage class=%s", type(inner).__name__)
 
 
-def _default_analyze(video_path, api_key=None, on_cost=None, on_step=None, checkpoint=None):
+class Trends:
+    """The web search of one review: the assistant does it while the video is analysed. ``ask(topics)`` puts the question,
+    ``wait()`` returns what was found, or [] when nothing came within ``TRENDS_WAIT_S`` of asking."""
+
+    def __init__(self, store: Store, draft_id: str, wait_s: float = TRENDS_WAIT_S, sleep: Callable[[float], None] = time.sleep):
+        self.store, self.draft_id, self.wait_s, self.sleep = store, draft_id, wait_s, sleep
+
+    def ask(self, topics: list[str]) -> None:
+        self.store.ask_trends(self.draft_id, topics)
+
+    def wait(self) -> list[dict]:
+        while (t := self.store.trends(self.draft_id)) is not None:
+            if t["found"] is not None:
+                return t["found"]
+            if self.store.clock() - t["asked_at"] >= self.wait_s:
+                return []
+            self.sleep(1.0)
+        return []
+
+
+def _default_analyze(video_path, api_key=None, on_cost=None, on_step=None, checkpoint=None, trends=None):
     cfg = config.load()
     if not cfg.SWARM:
         from src.tools.predict_retention import tool
@@ -136,7 +158,7 @@ def _default_analyze(video_path, api_key=None, on_cost=None, on_step=None, check
     from src.tools.swarm import review
 
     return review.analyze_draft(video_path, api_key=api_key, on_cost=on_cost, on_step=on_step, checkpoint=checkpoint,
-                                budget_usd=cfg.BUDGET_FACTOR * cfg.EST_COST_PER_DRAFT_USD)
+                                budget_usd=cfg.BUDGET_FACTOR * cfg.EST_COST_PER_DRAFT_USD, trends=trends)
 
 
 class JobRunner:
@@ -155,9 +177,10 @@ class JobRunner:
         self._futures: set[Future] = set()
         self._pool = ThreadPoolExecutor(max_workers=max(1, self.max_total), thread_name_prefix="so-job")
         try:
-            self._checkpointed = "checkpoint" in inspect.signature(self.analyze).parameters
+            takes = inspect.signature(self.analyze).parameters
         except (TypeError, ValueError):
-            self._checkpointed = False
+            takes = {}
+        self._checkpointed, self._trends = "checkpoint" in takes, "trends" in takes
 
     def active_ids(self) -> set[str]:
         with self._lock:
@@ -241,6 +264,9 @@ class JobRunner:
                 extra["checkpoint"] = Checkpoint(self.store, draft_id, video_sha256, float(already_spent))
             except Exception as inner:
                 log.warning("could not read kept stages class=%s", type(inner).__name__)
+
+        if self._trends:
+            extra["trends"] = Trends(self.store, draft_id)
 
         def on_cost(usd: float) -> None:
             usd = float(usd)
