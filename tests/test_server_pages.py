@@ -63,3 +63,10 @@ def test_the_phone_plays_a_short_that_can_be_asked_for_in_parts(tmp_path):
     assert 'src="/short.mp4" muted autoplay loop playsinline' in home.text and "media-src 'self'" in home.headers["content-security-policy"]
     assert whole.headers["content-type"] == "video/mp4" and len(whole.content) > 100_000
     assert part.status_code == 206 and len(part.content) == 100
+
+
+def test_the_review_on_the_landing_page_does_not_scroll_by_itself(tmp_path):
+    with client_of(Env(tmp_path)) as c:
+        inside, alone, script = c.get("/demo?embed").text, c.get("/demo").text, c.get("/copy.js").text
+    assert "main{display:flow-root}html.fits,main .room .log{overflow:hidden}main .room .log{overscroll-behavior:auto}" in inside and "html.fits" not in alone
+    assert "classList.add('fits')" in script

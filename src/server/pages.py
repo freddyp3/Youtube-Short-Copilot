@@ -63,7 +63,7 @@ COPY_JS = (
     b"document.body.appendChild(a);a.select();try{if(document.execCommand('copy'))ok();}finally{a.remove();}}"
     b"fallback();});"
     b"(function(){var f=document.getElementById('demo');if(!f)return;document.documentElement.classList.add('js');"
-    b"function fit(){var d=f.contentDocument,m=d&&d.querySelector('main');if(!m)return;"
+    b"function fit(){var d=f.contentDocument,m=d&&d.querySelector('main');if(!m)return;d.documentElement.classList.add('fits');"
     b"new ResizeObserver(function(){f.style.height=Math.ceil(m.getBoundingClientRect().height)+'px';}).observe(m);}"
     b"f.addEventListener('load',fit);"
     b"var parts=[].slice.call(document.querySelectorAll('.reveal')),busy=false,going=false;"
@@ -306,8 +306,10 @@ def demo_route(security_headers: dict, on_request: Callable[[Request, str], None
             on_request(request, "/demo")
         page, hashes = demo_page()
         embedded = "embed" in request.query_params
-        if embedded:                                    # inside the landing page, which is always light
-            page = page.replace("</head>", "<style>:root{color-scheme:light}body{background:transparent}main{max-width:none;padding:0}main>.me,main>.me+p{display:none}.card:first-of-type{margin-top:0}</style></head>", 1)
+        # inside the landing page, which is always light. Only the landing page scrolls: the frame is as high as its content (flow-root counts the
+        # last margin too), and neither the frame nor the chat in it catches the mouse wheel
+        if embedded:
+            page = page.replace("</head>", "<style>:root{color-scheme:light}body{background:transparent}main{max-width:none;padding:0}main>.me,main>.me+p{display:none}.card:first-of-type{margin-top:0}main{display:flow-root}html.fits,main .room .log{overflow:hidden}main .room .log{overscroll-behavior:auto}</style></head>", 1)
         response = _html_response(page, security_headers, script_src=hashes, img_src="'self' data:")
         if embedded:                                    # only this site itself may frame it
             response.headers["X-Frame-Options"] = "SAMEORIGIN"
