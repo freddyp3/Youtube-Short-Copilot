@@ -128,14 +128,20 @@ class Checkpoint:
 
 
 def _default_analyze(video_path, api_key=None, on_cost=None, on_step=None, checkpoint=None):
-    from src.tools.predict_retention import tool
+    cfg = config.load()
+    if not cfg.SWARM:
+        from src.tools.predict_retention import tool
 
-    return tool.analyze_draft(video_path, api_key=api_key, on_cost=on_cost, on_step=on_step, checkpoint=checkpoint)
+        return tool.analyze_draft(video_path, api_key=api_key, on_cost=on_cost, on_step=on_step, checkpoint=checkpoint)
+    from src.tools.swarm import review
+
+    return review.analyze_draft(video_path, api_key=api_key, on_cost=on_cost, on_step=on_step, checkpoint=checkpoint,
+                                budget_usd=cfg.BUDGET_FACTOR * cfg.EST_COST_PER_DRAFT_USD)
 
 
 class JobRunner:
     """``analyze(path, api_key=, on_cost=, on_step=)`` returns an object with ``result``, ``artifacts``, ``cost_usd``
-    (default: ``predict_retention.tool.analyze_draft``, imported on first use). If it also takes ``checkpoint=``
+    (default: ``swarm.review.analyze_draft``, or ``predict_retention.tool.analyze_draft`` with ``SO_SWARM=0``). If it also takes ``checkpoint=``
     it is handed the review's ``Checkpoint``. ``ready`` is an event set once the library is loaded; until then a
     job reports the step "starting" and waits."""
 

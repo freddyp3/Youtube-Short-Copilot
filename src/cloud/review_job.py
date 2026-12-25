@@ -177,7 +177,11 @@ def main() -> int:
     if os.environ.get("SO_FAKE_ANALYSIS") == "1":
         analyze = canned
     else:
-        from src.tools.predict_retention.tool import analyze_draft as analyze
+        from functools import partial
+
+        from src.tools.swarm.review import analyze_draft
+
+        analyze = partial(analyze_draft, **({"budget_usd": float(budget)} if budget else {}))
     outcome = run(Bucket(os.environ["SO_GCP_BUCKET"], session()), key, analyze,
                   owner=os.environ.get("CLOUD_RUN_EXECUTION", f"local-{os.getpid()}"),
                   budget_usd=float(budget) if budget else None, last_attempt=attempt >= retries)

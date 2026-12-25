@@ -99,7 +99,7 @@ class Quota:
         + one estimate would pass a cap. A draft admitted at the edge can still cost BUDGET_FACTOR estimates, as
         can each job already running, so the most a day can record is
         DAY_CAP - EST + BUDGET_FACTOR * EST + (MAX_JOBS_TOTAL - 1) * (BUDGET_FACTOR - 1) * EST
-        plus, per stopped job, the one call that crossed its limit (defaults: 1.00 - 0.12 + 0.24 + 0.12 = $1.24)."""
+        plus, per stopped job, the one call that crossed its limit (defaults: 2.00 - 0.42 + 0.84 + 0.42 = $2.84)."""
         if paid_by not in PAID_BY:
             raise ValueError(f"paid_by must be one of {PAID_BY}")
         day, month, next_day, next_month = self._periods()

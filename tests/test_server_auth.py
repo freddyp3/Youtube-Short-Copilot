@@ -223,7 +223,7 @@ def test_config_defaults_match_the_spec():
     assert cfg.ALLOWED_CONTAINERS == ("mp4", "mov", "webm")
     assert (cfg.UPLOAD_TTL_S, cfg.RESULT_TTL_S) == (1800, 7 * 86400)
     assert (cfg.DRAFTS_PER_DAY, cfg.OWN_KEY_DRAFTS_PER_DAY) == (3, 10)
-    assert (cfg.DAY_CAP_USD, cfg.MONTH_CAP_USD, cfg.EST_COST_PER_DRAFT_USD) == (1.0, 10.0, 0.12)
+    assert (cfg.DAY_CAP_USD, cfg.MONTH_CAP_USD, cfg.EST_COST_PER_DRAFT_USD) == (2.0, 10.0, 0.42)
     assert (cfg.MAX_JOBS_TOTAL, cfg.MAX_JOBS_PER_USER) == (2, 1)
     assert (cfg.BAD_TOKEN_MAX, cfg.BAD_TOKEN_WINDOW_S) == (10, 600)
     assert cfg.PUBLIC_BASE_URL is None

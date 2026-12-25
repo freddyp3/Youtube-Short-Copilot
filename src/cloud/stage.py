@@ -37,7 +37,10 @@ def library_files() -> list[Path]:
         os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
         from src.tools.predict_retention import tool
 
+        from src.tools.swarm import curve
+
         tool.state()
+        curve.table()
     finally:
         builtins.open = io.open = real
     return sorted(Path(p) for p in seen if os.path.isfile(p))

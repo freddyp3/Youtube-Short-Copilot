@@ -36,9 +36,10 @@ class Config:
     RESULT_TTL_S: int = 7 * 86400
     DRAFTS_PER_DAY: int = 3
     OWN_KEY_DRAFTS_PER_DAY: int = 10
-    DAY_CAP_USD: float = 1.00
+    DAY_CAP_USD: float = 2.00
     MONTH_CAP_USD: float = 10.00
-    EST_COST_PER_DRAFT_USD: float = 0.12
+    EST_COST_PER_DRAFT_USD: float = 0.42   # with the swarm: 18 cents for 20 s, 35 from 2027-01-01, more for longer videos
+    SWARM: int = 1                         # 0: only the original review, about half the cost
     BUDGET_FACTOR: float = 2.0              # a job is stopped once its recorded cost passes this many estimates
     MAX_JOBS_TOTAL: int = 2
     MAX_JOBS_PER_USER: int = 1
@@ -69,7 +70,7 @@ class Config:
 
 
 _INT = ("MAX_UPLOAD_BYTES", "UPLOAD_TTL_S", "RESULT_TTL_S", "DRAFTS_PER_DAY", "OWN_KEY_DRAFTS_PER_DAY",
-        "MAX_JOBS_TOTAL", "MAX_JOBS_PER_USER", "MAX_JOB_ATTEMPTS", "BAD_TOKEN_MAX", "BAD_TOKEN_WINDOW_S")
+        "MAX_JOBS_TOTAL", "MAX_JOBS_PER_USER", "MAX_JOB_ATTEMPTS", "SWARM", "BAD_TOKEN_MAX", "BAD_TOKEN_WINDOW_S")
 _FLOAT = ("MIN_DURATION_S", "MAX_DURATION_S", "DAY_CAP_USD", "MONTH_CAP_USD", "EST_COST_PER_DRAFT_USD",
           "BUDGET_FACTOR")
 _PATH = ("DATA_DIR", "UPLOAD_DIR", "DB_PATH")
