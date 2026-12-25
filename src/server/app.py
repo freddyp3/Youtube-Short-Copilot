@@ -1415,7 +1415,8 @@ ICON_FILES = {"/icon.png": ("icon.png", "image/png"), "/apple-touch-icon.png": (
               "/icon.svg": ("icon.svg", "image/svg+xml"), "/favicon.svg": ("icon.svg", "image/svg+xml"),
               "/favicon.ico": ("favicon.ico", "image/x-icon"),
               "/room.jpg": ("room.jpg", "image/jpeg"), "/architecture.png": ("architecture.png", "image/png"),
-              "/clip.jpg": ("clip.jpg", "image/jpeg"), "/short.jpg": ("short.jpg", "image/jpeg"),
+              "/clip.jpg": ("clip.jpg", "image/jpeg"), "/short.jpg": ("short.jpg", "image/jpeg"), "/demo.jpg": ("demo.jpg", "image/jpeg"),
+              "/fonts/plus-jakarta-sans.woff2": ("fonts/plus-jakarta-sans.woff2", "font/woff2"),
               **{f"/bots/{b}.webp": (f"bots/{b}.webp", "image/webp") for b in pages.BOTS}}
 
 
@@ -1472,8 +1473,16 @@ def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[
         return FileResponse(ASSETS / "short.mp4", media_type="video/mp4", headers={
             "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400", "Cross-Origin-Resource-Policy": "same-origin"})
 
+    async def demo_mp4(request: Request) -> Response:
+        """The demo video; the route is only there if the file is (it is not in the repository)."""
+        info: RequestInfo = request.scope["so"]
+        info.route, info.outcome = "/demo.mp4", "asset"
+        return FileResponse(ASSETS / "demo.mp4", media_type="video/mp4", headers={
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=2592000", "Cross-Origin-Resource-Policy": "same-origin"})
+
     return [
         Route("/", home, methods=["GET"]),
+        *([Route("/demo.mp4", demo_mp4, methods=["GET"])] if pages.DEMO_VERSION else []),
         Route("/short.mp4", short_mp4, methods=["GET"]),
         Route("/copy.js", copy_js, methods=["GET"]),
         Route("/scene.js", scene_js, methods=["GET"]),

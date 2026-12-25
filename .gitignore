@@ -235,3 +235,7 @@ token*.json
 
 # macOS / local tooling
 .DS_Store
+
+
+# the demo video on the landing page: deployed from the laptop, too big for the repository
+src/server/assets/demo.mp4

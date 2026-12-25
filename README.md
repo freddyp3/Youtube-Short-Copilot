@@ -2,6 +2,10 @@
 
 A swarm of AI agents watches your YouTube Short before you post it. (Built for Brawl Stars content.)
 
+[![Watch the demo: a Short is reviewed, fixed and posted](docs/images/demo.jpg)](https://shortscopilot.me/#watch)
+
+[Watch the demo](https://shortscopilot.me/#watch) (2:18). It shows a prepared review of one of my older Shorts, and some parts are sped up.
+
 You give Claude a draft and it comes back with a review: when a simulated audience would swipe away and why, what specialised
 critics would change, and how the opening, the middle and the ending are expected to hold viewers. Every fix has to point to its
 evidence, which is a prediction, a real comment, a current trend or a moment in the video. The predictions come from statistical models trained on
@@ -45,11 +49,11 @@ Used by creators in communities I'm active in, like the [Official Supercell Crea
 
 If the swarm fails or would cost too much, you still get the predictions and a publish plan from them.
 
-### Demo
+### A full review
 
 [![Simulated viewers watching a Brawl Stars Short](docs/images/room.jpg)](https://shortscopilot.me/demo)
 
-[Watch a full review](https://shortscopilot.me/demo) of one of my Shorts, no sign-in needed.
+[Go through a full review](https://shortscopilot.me/demo) of one of my Shorts, no sign-in needed.
 
 ## The models used and why
 

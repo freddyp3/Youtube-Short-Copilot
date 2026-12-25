@@ -54,7 +54,8 @@ COPY_JS = (
     b"var b=e.target&&e.target.closest?e.target.closest('[data-copy]'):null;"
     b"if(!b)return;"
     b"var t=b.getAttribute('data-copy');if(!t)return;"
-    b"function ok(){b.classList.add('copied');b.title='Copied';"
+    b"function ok(){b.classList.add('copied');b.title='Copied';b.dispatchEvent(new Event('copied',{bubbles:true}));"          # the bots beside this button celebrate (swarm_living.js)
+    b""
     b"clearTimeout(b._t);b._t=setTimeout(function(){b.classList.remove('copied');b.title='Copy';},1600);}"
     b"if(navigator.clipboard&&navigator.clipboard.writeText){"
     b"navigator.clipboard.writeText(t).then(ok,function(){fallback();});return;}"
@@ -62,18 +63,26 @@ COPY_JS = (
     b"a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';"
     b"document.body.appendChild(a);a.select();try{if(document.execCommand('copy'))ok();}finally{a.remove();}}"
     b"fallback();});"
+    b"(function(){var p=document.querySelector('.watch-play');if(!p)return;var v=p.parentNode.querySelector('video');"          # the big button over the demo video
+    b"v.controls=false;p.addEventListener('click',function(){v.play();v.focus();});v.addEventListener('play',function(){v.controls=true;p.parentNode.classList.add('playing');});})();"
     b"(function(){var f=document.getElementById('demo');if(!f)return;document.documentElement.classList.add('js');"
     b"function fit(){var d=f.contentDocument,m=d&&d.querySelector('main');if(!m)return;d.documentElement.classList.add('fits');"
     b"new ResizeObserver(function(){f.style.height=Math.ceil(m.getBoundingClientRect().height)+'px';}).observe(m);}"
     b"f.addEventListener('load',fit);"
     b"var parts=[].slice.call(document.querySelectorAll('.reveal')),busy=false,going=false;"
     b"function step(){busy=false;var h=innerHeight;parts.forEach(function(e){var top=e.offsetTop,p=e.offsetParent;while(p){top+=p.offsetTop;p=p.offsetParent;}"
-    b"var u=(h*.96-(top-scrollY))/(h*.34);u=Math.max(0,Math.min(1,u));if(e.now!==1&&u!==e.now){e.now=Math.max(e.now||0,u);e.style.setProperty('--in',(e.now*e.now*(3-2*e.now)).toFixed(3));}"
+    b"var u=(h*.96-(top-scrollY))/(h*.34);u=Math.max(0,Math.min(1,u));if(u!==e.now){e.now=u;e.style.setProperty('--in',(e.now*e.now*(3-2*e.now)).toFixed(3));}"
     b"if(e===f){if(top-scrollY<h*2&&!f.src)f.src=f.getAttribute('data-src');var w=f.contentWindow;if(u>.75&&!going&&w&&w.room){going=true;w.room.play();}}});}"
     b"function ask(){if(!busy){busy=true;requestAnimationFrame(step);}}"
     b"addEventListener('scroll',ask,{passive:true});addEventListener('resize',ask);f.addEventListener('load',function(){setTimeout(ask,300);setTimeout(ask,1200);});ask();})();"
 )
 
+# Plus Jakarta Sans (SIL Open Font License, see assets/fonts), served by this site itself
+FONT_STYLE = (
+    "@font-face{font-family:'Plus Jakarta Sans';font-weight:400 700;font-display:swap;src:url(/fonts/plus-jakarta-sans.woff2) format('woff2')}"
+    "body,body .room,body .report{font-family:'Plus Jakarta Sans','Helvetica Neue',Arial,sans-serif}h1,h2,h3,p,a,li{word-spacing:.08em}.mono,code{word-spacing:0}"      # its spaces are narrow
+)
+FONT_LINKS = '<link rel="preload" as="font" type="font/woff2" href="/fonts/plus-jakarta-sans.woff2" crossorigin>'
 BOTS = ("impatient", "newbie", "gamer", "casual", "laugh", "doubter", "fan", "hook", "pacing", "ending", "sound", "community", "referee")
 BOT_STYLE = (
     ".bots{display:flex;align-items:flex-end;justify-content:center;pointer-events:none}"
@@ -93,23 +102,27 @@ def bots(*who: str, size: int = 88, hop: bool = False, cls: str = "") -> str:
 
 # in the scripts' addresses, so a browser never runs yesterday's script with today's page
 ASSET_VERSION = hashlib.sha256(COPY_JS + b"".join((Path(__file__).parent / "assets" / n).read_bytes() for n in ("swarm_bots.js", "swarm_living.js"))).hexdigest()[:8]
+# The demo video is not in the repository (17 MB): without the file the page simply has no video. Its address changes with
+# the file, so browsers and Cloudflare can keep it for a long time.
+_DEMO_FILE = Path(__file__).parent / "assets" / "demo.mp4"
+DEMO_VERSION = hashlib.sha256(_DEMO_FILE.read_bytes()).hexdigest()[:8] if _DEMO_FILE.exists() else ""
 EXTRA_STYLE = (
     # the phone stands on the line above the steps; the bots (swarm_living.js) walk on that line, on the phone and on the address box
-    ".ed-shell{transition:opacity .28s ease-out}.arriving .ed-shell{opacity:0}#world{position:absolute;left:0;top:0;pointer-events:none;z-index:5}body.over{cursor:grab}body.held{cursor:grabbing;user-select:none;-webkit-user-select:none}.home-split{grid-template-columns:minmax(0,1fr) 264px;gap:80px;align-items:end}.home-split>div:first-child{padding-bottom:142px}.home-title{text-wrap:balance}.home-main .lede{max-width:min(25rem,calc(100% - 76px))}.steps-strip{margin-top:0}.phone{position:relative;width:264px;height:552px;border-radius:45px;background:#0c0d10;padding:9px;box-shadow:0 0 0 2px #3b3f49,0 24px 50px -18px rgba(26,34,56,.45);transform-origin:50% 100%}.phone:before,.phone:after{content:\"\";position:absolute;width:3px;background:#3b3f49;border-radius:2px}.phone:before{left:-4px;top:120px;height:46px}.phone:after{right:-4px;top:140px;height:70px}.screen{position:relative;width:100%;height:100%;border-radius:37px;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;touch-action:manipulation}.screen video{width:100%;height:100%;object-fit:cover;display:block}.ph-island{position:absolute;top:10px;left:50%;width:78px;height:22px;margin-left:-39px;border-radius:12px;background:#000}.ph-bar{position:absolute;left:0;bottom:0;height:3px;background:#ff3d3d;width:0}.ph-fast{position:absolute;top:44px;left:50%;translate:-50% 0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:20px;opacity:0;transition:opacity .2s}.ph-fast.on{opacity:1}.ph-like{position:absolute;right:6px;bottom:80px;border:0;background:none;padding:6px;color:#fff;font:600 12px system-ui;text-align:center;cursor:pointer;transition:transform .15s}.ph-like:active{transform:scale(.82)}.ph-like:focus-visible{outline:2px solid #fff;border-radius:10px}.ph-like svg{display:block;width:30px;height:30px;margin:auto;fill:#fff;transition:fill .2s}.ph-like.on svg{fill:#ff3d5a}.ph-heart{position:absolute;width:84px;height:84px;fill:#ff3d5a;left:50%;top:44%;margin:-42px;pointer-events:none}.home-demo{display:block;width:100%;height:1500px;border:0}"
-    ".story{margin-top:72px;padding-top:64px;border-top:1px solid var(--line)}.story-lead{margin:0 auto;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.025em;text-align:center}"
+    ".ed-shell{transition:opacity .28s ease-out}.arriving .ed-shell{opacity:0}#world{position:absolute;left:0;top:0;pointer-events:none;z-index:5}body.over,body.over-crew{cursor:grab}body.held{cursor:grabbing;user-select:none;-webkit-user-select:none}.home .ed-nav,.ed-main.home-main{max-width:64rem}.home-split{grid-template-columns:minmax(0,1fr) 264px;gap:56px;align-items:start;padding-right:56px}.home-split>div:first-child{padding:44px 0 132px}.home-title{font-size:clamp(36px,5vw,57px);line-height:1.06;letter-spacing:-.04em;font-weight:700;text-wrap:balance}.home-main .lede{font-size:17.5px;line-height:1.5;margin-top:20px;max-width:min(31rem,calc(100% - 76px))}.home-split .mcp-strip{height:50px;max-width:38rem;margin-top:30px;padding:0 10px 0 18px;border-radius:12px;font-size:15px}.home-split .copy-btn{width:38px;height:38px}.home-split .copy-btn svg{width:18px;height:18px}.home-split .ed-note{font-size:14px;margin-top:12px}.floor{border-top:1px solid var(--line)}.watch{padding-top:80px;scroll-margin-top:0}.watch h2,.how h2{margin:0;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.04em}.watch h2{padding-bottom:22px}.watch-frame{position:relative;border-radius:22px;overflow:hidden;background:#0b0c11;aspect-ratio:16/9;box-shadow:0 0 0 1px rgba(26,34,56,.1),0 36px 70px -30px rgba(26,34,56,.5)}.watch-frame video{display:block;width:100%;height:100%}.js .watch-frame:not(.playing):after{content:\"\";position:absolute;inset:0;background:rgba(11,12,17,.22);pointer-events:none}.watch-play{position:absolute;z-index:1;left:50%;top:50%;translate:-50% -50%;border:0;padding:22px;border-radius:50%;background:none;cursor:pointer;display:none}.js .watch-play{display:flex}.js .playing .watch-play{display:none}.watch-play svg{width:92px;height:92px;fill:#fff;stroke:#fff;stroke-width:1.6;stroke-linejoin:round;overflow:visible;filter:drop-shadow(0 4px 18px rgba(0,0,0,.55));transition:transform .2s}.watch-play:hover svg{transform:scale(1.07)}.watch-play:focus-visible{outline:3px solid #fff;outline-offset:-4px}.how{margin-top:112px;padding-top:64px;border-top:1px solid var(--line)}.how .steps-strip{margin-top:28px;padding:0;border:0;gap:40px}.how .step-k{font-size:13.5px;margin-bottom:8px}.how .step-item p{font-size:16px;line-height:1.5}.phone{position:relative;width:264px;height:552px;border-radius:45px;background:#0c0d10;padding:9px;box-shadow:0 0 0 2px #3b3f49,0 24px 50px -18px rgba(26,34,56,.45);transform-origin:50% 100%}.phone:before,.phone:after{content:\"\";position:absolute;width:3px;background:#3b3f49;border-radius:2px}.phone:before{left:-4px;top:120px;height:46px}.phone:after{right:-4px;top:140px;height:70px}.screen{position:relative;width:100%;height:100%;border-radius:37px;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;touch-action:manipulation}.screen video{width:100%;height:100%;object-fit:cover;display:block}.ph-island{position:absolute;top:10px;left:50%;width:78px;height:22px;margin-left:-39px;border-radius:12px;background:#000}.ph-bar{position:absolute;left:0;bottom:0;height:3px;background:#ff3d3d;width:0}.ph-fast{position:absolute;top:44px;left:50%;translate:-50% 0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:20px;opacity:0;transition:opacity .2s}.ph-fast.on{opacity:1}.ph-like{position:absolute;right:6px;bottom:80px;border:0;background:none;padding:6px;color:#fff;font:600 12px system-ui;text-align:center;cursor:pointer;transition:transform .15s}.ph-like:active{transform:scale(.82)}.ph-like:focus-visible{outline:2px solid #fff;border-radius:10px}.ph-like svg{display:block;width:30px;height:30px;margin:auto;fill:#fff;transition:fill .2s}.ph-like.on svg{fill:#ff3d5a}.ph-heart{position:absolute;width:84px;height:84px;fill:#ff3d5a;left:50%;top:44%;margin:-42px;pointer-events:none}.home-demo{display:block;width:100%;height:1500px;border:0}"
+    ".story{width:100%;max-width:52rem;margin:112px auto 0}.story-lead{margin:0 auto;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.04em;text-align:center}"
     ".story-me{display:table;margin:56px 0 0 auto;max-width:260px;background:#e9ecf4;border-radius:20px;padding:8px}.story-me img{display:block;width:100%;height:auto;border-radius:14px}"
     ".story p{margin:0;font-size:17px;line-height:1.5;color:var(--ink)}.story-me p{padding:10px 8px 6px}.story-it{position:relative;margin:48px 0 40px;min-height:26px}"
     ".dots{position:absolute;left:0;top:9px;display:flex;gap:6px;opacity:0}.dots i{width:8px;height:8px;border-radius:50%;background:#8a93a8;animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}"
     "@keyframes dot{0%,60%,100%{transform:none}30%{transform:translateY(-6px)}}"
-    # how far each part has come in (0 to 1) follows the scrolling itself; the script sets --in
+    # how far each part has come in (0 to 1) follows the scrolling itself, in both directions: scrolling up takes it out again; the script sets --in
     ".js .reveal{--in:0;opacity:var(--in);transform:translateY(calc((1 - var(--in))*48px)) scale(calc(.96 + var(--in)*.04));transform-origin:50% 0;will-change:transform,opacity}"
     ".js .story-me{transform-origin:100% 100%}.js .story-it{opacity:1;transform:none}.js .story-it p{opacity:clamp(0,calc((var(--in) - .55)*4),1);transform:translateY(calc((1 - var(--in))*14px))}"
     ".js .story-it .dots{opacity:clamp(0,min(calc(var(--in)*8),calc((.6 - var(--in))*8)),1)}"
     "@media (prefers-reduced-motion:reduce){.js .reveal{--in:1!important}.dots i{animation:none}}"
-    "@media (max-width:760px){.home-split{grid-template-columns:minmax(0,1fr);gap:96px;justify-items:center}.home-split>div:first-child{padding:0;width:100%}.home-main .lede{max-width:none}.story-lead{font-size:25px}}"
+    "@media (max-width:760px){.home-split{grid-template-columns:minmax(0,1fr);gap:84px;justify-items:center;padding-right:0}.home-split>div:first-child{padding:0;width:100%}.home-main .lede{max-width:none;font-size:16.5px;margin-top:16px}.home-split .mcp-strip{font-size:14.5px;margin-top:24px;padding-left:14px}.story-lead,.watch h2,.how h2{font-size:26px}.watch{padding-top:56px}.watch h2{padding-bottom:16px}.watch-frame{border-radius:14px}.watch-play svg{width:54px;height:54px}.story,.how{margin-top:80px}.how{padding-top:48px}.how .steps-strip{gap:24px}}"
     ""
-    ".bye{margin:96px 0 24px;text-align:center}.bye h2{margin:18px 0 0;font-size:30px;font-weight:600;letter-spacing:-.025em}.bye .mcp-strip{max-width:26rem;margin:20px auto 0}"
-    ".ed-main.home-main{padding-top:64px}@media (max-width:720px){.ed-main.home-main{padding-top:36px}.bye .bot{--w:64px!important;margin:0 -8px}}"
+    ".bye{position:relative;margin:96px 0 24px;text-align:center}.crew{position:absolute;left:0;top:-150px;width:100%;pointer-events:none;z-index:4}.alive .bots{visibility:hidden}.bye h2{margin:18px 0 0;font-size:34px;font-weight:700;letter-spacing:-.04em}.bye .mcp-strip{max-width:26rem;margin:20px auto 0}"
+    ".ed-main.home-main{justify-content:flex-start;padding-top:60px}@media (max-width:720px){.ed-main.home-main{padding-top:36px}.bye .bot{--w:64px!important;margin:0 -8px}}"
     ".guide{list-style:none;margin:16px 0 0;padding:0!important;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:none}.guide li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:18px;align-items:center;margin:0;"
     "max-width:none;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 22px 16px 16px}.guide b{display:block;font-size:16px;color:var(--ink);font-weight:600}"
     ".guide .mcp-strip{max-width:26rem;margin:10px 0 0}.title-row{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}"
@@ -146,8 +159,8 @@ def editorial_page(title: str, active: str, main_html: str, style: str, *,
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
-        f'{ICON_LINKS}<style>{style}{BOT_STYLE}{EXTRA_STYLE}</style>{extra_head}</head><body>'
-        '<div class="ed-shell">'
+        f'{ICON_LINKS}{FONT_LINKS}<style>{style}{FONT_STYLE}{BOT_STYLE}{EXTRA_STYLE}</style>{extra_head}</head><body>'
+        f'<div class="ed-shell{" home" if home_mode else ""}">'
         '<header class="ed-nav">'
         f'<a class="brand-link" href="/">{BRAND_26}<span>YouTube Short Copilot</span></a>'
         '<nav class="nav-links" aria-label="Primary">'
@@ -166,8 +179,19 @@ def _mcp_strip(mcp: str) -> str:
             f'<button type="button" class="copy-btn" data-copy="{mcp}" aria-label="Copy connector URL" title="Copy">{ICON_COPY}{ICON_CHECK}</button></div>')
 
 
+def _watch() -> str:
+    """The demo video under the phone. Nothing of it is loaded before somebody presses play."""
+    if not DEMO_VERSION:
+        return ""
+    return (
+        '<section class="watch" id="watch" aria-label="Demo video"><h2>Demo</h2>'
+        f'<div class="watch-frame"><video src="/demo.mp4?v={DEMO_VERSION}" poster="/demo.jpg?v={DEMO_VERSION}" preload="none" controls playsinline aria-label="Demo: a Short is reviewed, fixed and posted"></video>'
+        '<button type="button" class="watch-play" aria-label="Play the demo, 2 minutes 18 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4v16L20 12z"/></svg></button></div></section>'
+    )
+
+
 def home_body(base_url: str, cfg) -> str:
-    """Minimal open-canvas landing page served at ``/`` (including on ``shortscopilot.me``)."""
+    """The landing page at ``/``: the promise and the phone, the demo video, a review as a conversation, the three steps."""
     mcp = html.escape(base_url.rstrip("/") + "/mcp") if base_url else "/mcp"
     return (
         '<div class="home-split">'
@@ -180,22 +204,23 @@ def home_body(base_url: str, cfg) -> str:
         '<div class="phone"><div class="screen"><video src="/short.mp4" poster="/short.jpg" muted autoplay loop playsinline aria-label="A Brawl Stars Short"></video><div class="ph-island"></div><div class="ph-fast">2x</div>'
         f'<button type="button" class="ph-like" aria-label="Like">{ICON_HEART}<span>Like</span></button><div class="ph-bar"></div></div></div>'
         '</div>'
-        '<canvas id="world" aria-hidden="true"></canvas>'
-        '<section class="steps-strip" aria-label="Workflow">'
-        f'<div class="step-item"><span class="step-k mono">01 Connect</span>'
-        '<p>Add the connector URL in Claude and sign in with Google.</p></div>'
-        f'<div class="step-item"><span class="step-k mono">02 Upload</span>'
-        f'<p>Send an {cfg.MIN_DURATION_S:g}&ndash;{cfg.MAX_DURATION_S:g}s draft through a one-time link. The video is deleted right after.</p></div>'
-        f'<div class="step-item"><span class="step-k mono">03 Fix</span>'
-        '<p>See who swipes away and when, what the critics say, and what to change.</p></div>'
-        '</section>'
+        '<div class="floor"></div><canvas id="world" aria-hidden="true"></canvas>'
+        f'{_watch()}'
         '<section class="story" id="story" aria-label="Demo">'
         '<h2 class="story-lead reveal">See what a review looks like</h2>'
         '<div class="story-me reveal"><img src="/clip.jpg" width="320" height="326" alt="A raw Brawl Stars clip"><p>Is my Short ready to post?</p></div>'
         '<div class="story-it reveal"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><p>I\u2019ll send in a swarm of AI agents to watch it first.</p></div>'
         '<iframe class="home-demo reveal" id="demo" data-src="/demo?embed" title="Demo: a swarm reviews a Brawl Stars Short"></iframe>'
         '<noscript><p><a href="/demo">Watch the demo</a></p></noscript></section>'
-        f'<section class="bye reveal">{bots("impatient", "newbie", "fan", "casual", "laugh", "gamer", "doubter", size=96, hop=True)}'
+        '<section class="how" id="how"><h2>Three steps</h2><div class="steps-strip">'
+        '<div class="step-item"><span class="step-k mono">01 Connect</span>'
+        '<p>Add the connector URL in Claude and sign in with Google.</p></div>'
+        '<div class="step-item"><span class="step-k mono">02 Upload</span>'
+        f'<p>Send an {cfg.MIN_DURATION_S:g}&ndash;{cfg.MAX_DURATION_S:g}s draft through a one-time link. The video is deleted right after.</p></div>'
+        '<div class="step-item"><span class="step-k mono">03 Fix</span>'
+        '<p>See who swipes away and when, what the critics say, and what to change.</p></div>'
+        '</div></section>'
+        f'<section class="bye reveal">{bots("impatient", "newbie", "fan", "casual", "laugh", "gamer", "doubter", size=108, hop=True)}'
         '<h2>Your Short is next</h2>'
         f'{_mcp_strip(mcp)}'
         '<p class="ed-note"><a href="/docs">Setup guide</a></p></section>'
@@ -220,7 +245,7 @@ def home_response(base_url: str, cfg, style: str, security_headers: dict) -> Res
 def _html_response(body: str, security_headers: dict, *, script_src: str | None = None, img_src: str = "'self'") -> Response:
     headers = {**security_headers, "Cache-Control": "no-cache"}            # a changed page, or a new icon address in it, shows at once
     frame = "; frame-src 'self'" if script_src == "'self'" else ""          # the landing page shows the demo in a frame
-    csp = f"default-src 'none'{frame}; img-src {img_src}" + (f"; media-src 'self'; script-src {script_src}" if script_src else "")
+    csp = f"default-src 'none'; font-src 'self'{frame}; img-src {img_src}" + (f"; media-src 'self'; script-src {script_src}" if script_src else "")
     headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("default-src 'none'", csp)
     return Response(body, media_type="text/html; charset=utf-8", headers=headers)
 
@@ -308,6 +333,7 @@ def demo_route(security_headers: dict, on_request: Callable[[Request, str], None
             on_request(request, "/demo")
         page, hashes = demo_page()
         embedded = "embed" in request.query_params
+        page = page.replace("</head>", f"{FONT_LINKS}<style>{FONT_STYLE}</style></head>", 1)
         # inside the landing page, which is always light. Only the landing page scrolls: the frame is as high as its content (flow-root counts the
         # last margin too), and neither the frame nor the chat in it catches the mouse wheel
         if embedded:
