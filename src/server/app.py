@@ -72,7 +72,7 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.applications import Starlette
 from starlette.datastructures import Headers
 from starlette.requests import ClientDisconnect, Request
-from starlette.responses import JSONResponse, RedirectResponse, Response
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -1415,7 +1415,7 @@ ICON_FILES = {"/icon.png": ("icon.png", "image/png"), "/apple-touch-icon.png": (
               "/icon.svg": ("icon.svg", "image/svg+xml"), "/favicon.svg": ("icon.svg", "image/svg+xml"),
               "/favicon.ico": ("favicon.ico", "image/x-icon"),
               "/room.jpg": ("room.jpg", "image/jpeg"), "/architecture.png": ("architecture.png", "image/png"),
-              "/scene.jpg": ("scene.jpg", "image/jpeg"), "/clip.jpg": ("clip.jpg", "image/jpeg"),
+              "/clip.jpg": ("clip.jpg", "image/jpeg"),
               **{f"/bots/{b}.webp": (f"bots/{b}.webp", "image/webp") for b in pages.BOTS}}
 
 
@@ -1437,7 +1437,7 @@ def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[
         info.route, info.outcome = "/", "home"
         return pages.home_response(base_url, cfg, STYLE, SECURITY_HEADERS)
 
-    scene = b"\n".join((ASSETS / name).read_bytes() for name in ("swarm_bots.js", "swarm_scene.js"))
+    scene = b"\n".join((ASSETS / name).read_bytes() for name in ("swarm_bots.js", "swarm_living.js"))
 
     async def copy_js(request: Request) -> Response:
         info: RequestInfo = request.scope["so"]
@@ -1465,8 +1465,16 @@ def icon_routes(base_url: str = "", cfg: config.Config = config.CONFIG) -> list[
             },
         )
 
+    async def short_mp4(request: Request) -> Response:
+        """The Short on the phone. A file response, because Safari only plays a video that it can ask for in parts."""
+        info: RequestInfo = request.scope["so"]
+        info.route, info.outcome = "/short.mp4", "asset"
+        return FileResponse(ASSETS / "short.mp4", media_type="video/mp4", headers={
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400", "Cross-Origin-Resource-Policy": "same-origin"})
+
     return [
         Route("/", home, methods=["GET"]),
+        Route("/short.mp4", short_mp4, methods=["GET"]),
         Route("/copy.js", copy_js, methods=["GET"]),
         Route("/scene.js", scene_js, methods=["GET"]),
         *(route(path, name, mime) for path, (name, mime) in ICON_FILES.items()),

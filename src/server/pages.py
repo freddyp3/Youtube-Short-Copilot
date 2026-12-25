@@ -47,6 +47,8 @@ ICON_CHECK = (
     '<path d="M5 13l4 4L19 7"/></svg>'
 )
 
+ICON_HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.5 2 12 2 8a5 5 0 0 1 10-1.5A5 5 0 0 1 22 8c0 4-3 7.5-10 13z"/></svg>'
+
 COPY_JS = (
     b"document.addEventListener('click',function(e){"
     b"var b=e.target&&e.target.closest?e.target.closest('[data-copy]'):null;"
@@ -90,10 +92,10 @@ def bots(*who: str, size: int = 88, hop: bool = False, cls: str = "") -> str:
 
 
 # in the scripts' addresses, so a browser never runs yesterday's script with today's page
-ASSET_VERSION = hashlib.sha256(COPY_JS + b"".join((Path(__file__).parent / "assets" / n).read_bytes() for n in ("swarm_bots.js", "swarm_scene.js"))).hexdigest()[:8]
+ASSET_VERSION = hashlib.sha256(COPY_JS + b"".join((Path(__file__).parent / "assets" / n).read_bytes() for n in ("swarm_bots.js", "swarm_living.js"))).hexdigest()[:8]
 EXTRA_STYLE = (
-    # the canvas is larger than the player in it: these margins line the page up with the player, and the critics hang out below it
-    ".home-scene{display:block;width:108.7%;aspect-ratio:5/4;margin:-9.1% -4.35% -12.6%}.home-split{gap:64px}.steps-strip{margin-top:72px}.home-demo{display:block;width:100%;height:1500px;border:0}"
+    # the phone stands on the line above the steps; the bots (swarm_living.js) walk on that line, on the phone and on the address box
+    "#world{position:absolute;left:0;top:0;pointer-events:none;z-index:5}body.over{cursor:grab}body.held{cursor:grabbing;user-select:none;-webkit-user-select:none}.home-split{grid-template-columns:minmax(0,1fr) 264px;gap:80px;align-items:end}.home-split>div:first-child{padding-bottom:142px}.home-title{text-wrap:balance}.home-main .lede{max-width:min(25rem,calc(100% - 76px))}.steps-strip{margin-top:0}.phone{position:relative;width:264px;height:552px;border-radius:45px;background:#0c0d10;padding:9px;box-shadow:0 0 0 2px #3b3f49,0 24px 50px -18px rgba(26,34,56,.45);transform-origin:50% 100%}.phone:before,.phone:after{content:\"\";position:absolute;width:3px;background:#3b3f49;border-radius:2px}.phone:before{left:-4px;top:120px;height:46px}.phone:after{right:-4px;top:140px;height:70px}.screen{position:relative;width:100%;height:100%;border-radius:37px;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;touch-action:manipulation}.screen video{width:100%;height:100%;object-fit:cover;display:block}.ph-island{position:absolute;top:10px;left:50%;width:78px;height:22px;margin-left:-39px;border-radius:12px;background:#000}.ph-bar{position:absolute;left:0;bottom:0;height:3px;background:#ff3d3d;width:0}.ph-fast{position:absolute;top:44px;left:50%;translate:-50% 0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:20px;opacity:0;transition:opacity .2s}.ph-fast.on{opacity:1}.ph-like{position:absolute;right:6px;bottom:80px;border:0;background:none;padding:6px;color:#fff;font:600 12px system-ui;text-align:center;cursor:pointer;transition:transform .15s}.ph-like:active{transform:scale(.82)}.ph-like:focus-visible{outline:2px solid #fff;border-radius:10px}.ph-like svg{display:block;width:30px;height:30px;margin:auto;fill:#fff;transition:fill .2s}.ph-like.on svg{fill:#ff3d5a}.ph-heart{position:absolute;width:84px;height:84px;fill:#ff3d5a;left:50%;top:44%;margin:-42px;pointer-events:none}.home-demo{display:block;width:100%;height:1500px;border:0}"
     ".story{margin-top:72px;padding-top:64px;border-top:1px solid var(--line)}.story-lead{margin:0 auto;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.025em;text-align:center}"
     ".story-me{display:table;margin:56px 0 0 auto;max-width:260px;background:#e9ecf4;border-radius:20px;padding:8px}.story-me img{display:block;width:100%;height:auto;border-radius:14px}"
     ".story p{margin:0;font-size:17px;line-height:1.5;color:var(--ink)}.story-me p{padding:10px 8px 6px}.story-it{position:relative;margin:48px 0 40px;min-height:26px}"
@@ -104,7 +106,7 @@ EXTRA_STYLE = (
     ".js .story-me{transform-origin:100% 100%}.js .story-it{opacity:1;transform:none}.js .story-it p{opacity:clamp(0,calc((var(--in) - .55)*4),1);transform:translateY(calc((1 - var(--in))*14px))}"
     ".js .story-it .dots{opacity:clamp(0,min(calc(var(--in)*8),calc((.6 - var(--in))*8)),1)}"
     "@media (prefers-reduced-motion:reduce){.js .reveal{--in:1!important}.dots i{animation:none}}"
-    "@media (max-width:720px){.home-split{gap:44px}.story-lead{font-size:25px}}"
+    "@media (max-width:760px){.home-split{grid-template-columns:minmax(0,1fr);gap:96px;justify-items:center}.home-split>div:first-child{padding:0;width:100%}.home-main .lede{max-width:none}.story-lead{font-size:25px}}"
     ""
     ".bye{margin:96px 0 24px;text-align:center}.bye h2{margin:18px 0 0;font-size:30px;font-weight:600;letter-spacing:-.025em}.bye .mcp-strip{max-width:26rem;margin:20px auto 0}"
     ".ed-main.home-main{padding-top:64px}@media (max-width:720px){.ed-main.home-main{padding-top:36px}.bye .bot{--w:64px!important;margin:0 -8px}}"
@@ -175,8 +177,10 @@ def home_body(base_url: str, cfg) -> str:
         f'{_mcp_strip(mcp)}'
         '<p class="ed-note">Claude &rarr; Settings &rarr; Connectors &middot; <a href="/docs">Setup guide</a></p>'
         '</div>'
-        '<canvas class="home-scene" id="scene" width="1000" height="800" role="img" aria-label="Little robots ride the graph of a video. Some leave at a drop until two critics cut the slow part out."></canvas>'
+        '<div class="phone"><div class="screen"><video src="/short.mp4" muted autoplay loop playsinline aria-label="A Brawl Stars Short"></video><div class="ph-island"></div><div class="ph-fast">2x</div>'
+        f'<button type="button" class="ph-like" aria-label="Like">{ICON_HEART}<span>Like</span></button><div class="ph-bar"></div></div></div>'
         '</div>'
+        '<canvas id="world" aria-hidden="true"></canvas>'
         '<section class="steps-strip" aria-label="Workflow">'
         f'<div class="step-item"><span class="step-k mono">01 Connect</span>'
         '<p>Add the connector URL in Claude and sign in with Google.</p></div>'
@@ -214,7 +218,7 @@ def home_response(base_url: str, cfg, style: str, security_headers: dict) -> Res
 def _html_response(body: str, security_headers: dict, *, script_src: str | None = None, img_src: str = "'self'") -> Response:
     headers = {**security_headers, "Cache-Control": "public, max-age=3600"}
     frame = "; frame-src 'self'" if script_src == "'self'" else ""          # the landing page shows the demo in a frame
-    csp = f"default-src 'none'{frame}; img-src {img_src}" + (f"; script-src {script_src}" if script_src else "")
+    csp = f"default-src 'none'{frame}; img-src {img_src}" + (f"; media-src 'self'; script-src {script_src}" if script_src else "")
     headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("default-src 'none'", csp)
     return Response(body, media_type="text/html; charset=utf-8", headers=headers)
 

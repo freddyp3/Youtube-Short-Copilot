@@ -1,5 +1,6 @@
 """Public /docs and /privacy pages (pages.py)."""
 
+import re
 from test_server_app import BASE, Env, client_of
 
 
@@ -9,12 +10,12 @@ def test_pages_are_public_and_linked_from_home(tmp_path):
         copy_js = c.get("/copy.js")
         assert 'href="/docs"' in home.text and 'href="/privacy"' in home.text
         docs, privacy = c.get("/docs"), c.get("/privacy")
-        for path, kind in (("/room.jpg", "image/jpeg"), ("/architecture.png", "image/png"), ("/scene.jpg", "image/jpeg"), ("/clip.jpg", "image/jpeg")):
+        for path, kind in (("/room.jpg", "image/jpeg"), ("/architecture.png", "image/png"), ("/clip.jpg", "image/jpeg")):
             assert c.get(path).status_code == 200 and c.get(path).headers["content-type"] == kind
     assert home.status_code == copy_js.status_code == docs.status_code == privacy.status_code == 200
     assert f"{BASE}/mcp" in home.text and "01 Connect" in home.text and "RESULTS.md" not in home.text
     assert "Check your Short before you post" in home.text and home.text.index('/mcp"') < home.text.index("Setup guide") < home.text.index("See what a review looks like") < home.text.index("Is my Short ready") < home.text.index("send in a swarm") < home.text.index('data-src="/demo?embed"')
-    text = home.text.split("<main")[1]
+    text = re.sub(r"<svg.*?</svg>", "", home.text.split("<main")[1])
     assert "swarm" in text and "tatistical models" in text and "21" not in text and " five " not in text.lower()
     assert "they are simulated" in docs.text.lower() and 'src="/architecture.png"' in docs.text
     assert f'data-copy="{BASE}/mcp"' in home.text and '<script src="/copy.js?v=' in home.text
@@ -49,8 +50,16 @@ def test_only_this_site_may_frame_the_demo(tmp_path):
     with client_of(Env(tmp_path)) as c:
         home, alone, inside = c.get("/"), c.get("/demo"), c.get("/demo?embed")
         scene = c.get("/scene.js")
-    assert scene.status_code == 200 and "drawImage" in scene.text and "fetch(" not in scene.text and 'id="scene"' in home.text and "/scene.js" in home.text
+    assert scene.status_code == 200 and "drawImage" in scene.text and "fetch(" not in scene.text and 'id="world"' in home.text and "/scene.js" in home.text
     assert "frame-src 'self'" in home.headers["content-security-policy"]
     assert alone.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in alone.headers["content-security-policy"]
     assert inside.headers["x-frame-options"] == "SAMEORIGIN" and "frame-ancestors 'self'" in inside.headers["content-security-policy"]
     assert "script-src 'sha256-" in inside.headers["content-security-policy"]
+
+
+def test_the_phone_plays_a_short_that_can_be_asked_for_in_parts(tmp_path):
+    with client_of(Env(tmp_path)) as c:
+        home, whole, part = c.get("/"), c.get("/short.mp4"), c.get("/short.mp4", headers={"Range": "bytes=0-99"})
+    assert 'src="/short.mp4" muted autoplay loop playsinline' in home.text and "media-src 'self'" in home.headers["content-security-policy"]
+    assert whole.headers["content-type"] == "video/mp4" and len(whole.content) > 100_000
+    assert part.status_code == 206 and len(part.content) == 100

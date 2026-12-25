@@ -38,20 +38,24 @@ let fibres;function grain(k){const g=k.getContext('2d');if(!fibres){fibres=canva
 /* the hand-drawn wobble: every row and column shifts by a small wave */
 function wobble(k,pose,a){const m=canvas(k.width,k.height),o=canvas(k.width,k.height),e=m.getContext('2d'),h=o.getContext('2d');for(let y=0;y<k.height;y++)e.drawImage(k,0,y,k.width,1,S(y/RES*.31+pose*2.1)*a*RES,y,k.width,1);for(let x=0;x<k.width;x++)h.drawImage(m,x,0,1,k.height,x,S(x/RES*.27+pose*1.7)*a*RES,1,k.height);return o}
 /* ---- the hover bot ---- */
-function draw(id,t,blink){const[,it,crit]=CAST[id],item=ITEMS[it],m=crit?'#ffc533':'#b7c4ea',m2=crit?'#e09a12':'#8d9dd0',[k,g]=layer(),[q,h]=layer(),p=pen(g,paper,strip),c=pen(h,outline,(g,P,_,w)=>line(g,P,CHALK,w)),both=(f,...a)=>{p[f](...a);c[f](...a)};
+function draw(id,t,blink,mood=''){const[,it,crit]=CAST[id],item=ITEMS[it],m=crit?'#ffc533':'#b7c4ea',m2=crit?'#e09a12':'#8d9dd0',[k,g]=layer(),[q,h]=layer(),p=pen(g,paper,strip),c=pen(h,outline,(g,P,_,w)=>line(g,P,CHALK,w)),both=(f,...a)=>{p[f](...a);c[f](...a)};
  const cx=21,fl=S(t)*.6,low=33.8-S(t)*.8,top=low-28,L=cx-13.2,R=cx+13.2,ex=cx+2.2,ey=top+10.4,hy=low-8.8,a={hx:cx,top,ex,ey,hand:[R+4,hy],lh:[L-2,hy+fl],pad:[cx+1,low-4]};
  const hands=()=>{if(it==='pad'){both('ell',cx-8.5,low-2.6,2.7,2.7,m2);both('ell',cx+10.5,low-2.6,2.7,2.7,m2)}else both('ell',a.hand[0]-1,a.hand[1],2.9,2.9,m2)};
  /* items are paper only; they cut the chalk they cover */
  const art=()=>{const[x,y]=item.at(a);for(const o of[p,pen(h,(g,P)=>{g.save();g.globalCompositeOperation='destination-out';g.fill(P);g.restore()},(g,P,_,w)=>{g.save();g.globalCompositeOperation='destination-out';line(g,P,'#000',w);g.restore()})]){o.g.save();o.g.translate(x,y);item.art(o,t);o.g.restore()}};
  both('box',cx-7,low-2.4,14,4.2,m2,1.8);both('box',L,top,26.4,28,m,9.5);if(it!=='foam'&&it!=='pad')both('ell',L-2.4,hy-.8+fl*1.4,2.7,3.5,m2);both('box',L+2.8,top+3.8,20.8,13.2,'#1a2238',6.4);
- if(id==='laugh'){for(const x of[-4.2,4.8])c.line([[ex+x-2.6,ey+.4],[ex+x,ey-2.4],[ex+x+2.6,ey+.4]],0,1.5);c.line([[ex-2.6,ey+2.4],[ex+.4,ey+5],[ex+3.4,ey+2.4],[ex-2.6,ey+2.4]],0,1.2)}
- else if(crit){c.line([[ex-6.4,ey+.8],[ex-2.2,ey+.8]],0,2);c.line([[ex+2.4,ey+.8],[ex+6.6,ey+.8]],0,2);c.line([[ex-7,ey-3.4],[ex-2.2,ey-2.2]],0,1.2)}
- else{for(const x of[-4.4,4.4])blink?c.line([[ex+x-1.8,ey-.6],[ex+x+1.8,ey-.6]],0,1.3):c.line([[ex+x,ey-1.5],[ex+x,ey-.1]],0,3);c.line([[ex-2,ey+2.4],[ex,ey+3.6],[ex+2,ey+2.4]],0,1.2)}
+ const gx=mood==='left'?-2.6:mood==='right'?2.2:0,gy=mood==='up'?-2.4:mood==='down'?2.3:0;
+ if(mood==='sleep'){for(const x of[-4.6,4.6])c.line([[ex+x-2.3,ey-.6],[ex+x,ey+.9],[ex+x+2.3,ey-.6]],0,1.35);c.line([[ex-.7,ey+4],[ex+.9,ey+4]],0,1.5)}
+ else if(mood==='happy'){for(const x of[-4.6,4.6])c.line([[ex+x-2.3,ey+.5],[ex+x,ey-1.9],[ex+x+2.3,ey+.5]],0,1.5);c.line([[ex-2.6,ey+2.4],[ex,ey+4.2],[ex+2.6,ey+2.4]],0,1.4)}
+ else if(mood==='wide'){for(const x of[-4.6,4.6])c.ell(ex+x,ey-.9,2,2.5,0);c.ell(ex,ey+4,1.1,1.2,0)}
+ else if(id==='laugh'&&!mood){for(const x of[-4.2,4.8])c.line([[ex+x-2.6,ey+.4],[ex+x,ey-2.4],[ex+x+2.6,ey+.4]],0,1.5);c.line([[ex-2.6,ey+2.4],[ex+.4,ey+5],[ex+3.4,ey+2.4],[ex-2.6,ey+2.4]],0,1.2)}
+ else if(crit){c.line([[ex-6.4+gx*.6,ey+.8+gy*.6],[ex-2.2+gx*.6,ey+.8+gy*.6]],0,2);c.line([[ex+2.4+gx*.6,ey+.8+gy*.6],[ex+6.6+gx*.6,ey+.8+gy*.6]],0,2);c.line([[ex-7,ey-3.4],[ex-2.2,ey-2.2]],0,1.2)}
+ else{for(const x of[-4.4,4.4])blink?c.line([[ex+x+gx-1.8,ey-.6],[ex+x+gx+1.8,ey-.6]],0,1.3):c.line([[ex+x+gx,ey-1.5+gy],[ex+x+gx,ey-.1+gy]],0,3);mood==='down'||c.line([[ex-2,ey+2.4],[ex,ey+3.6],[ex+2,ey+2.4]],0,1.2)}
  if(crit){const y=low-6;for(const d of[-1,1])p.poly([[cx+1,y],[cx+1+d*4.4,y-2.6],[cx+1+d*4.4,y+2.6]],'#1a2238');p.ell(cx+1,y,1.2,1.2,'#5b6478')}
  if(!item.front){art();hands()}else{if(it!=='pad')hands();art();if(it==='pad'||item.hand)hands()}return[grain(k),q]}
 /* sprite(id, frame): frame -1 is standing still. The wobble has two poses per loop, so the lines breathe instead of shaking */
 const store={};
-function sprite(id,f){const key=id+f;if(store[key])return store[key];const t=Math.max(0,f)/FRAMES*6.2832,pose=f<FRAMES/2?0:1,[k,q]=draw(id,t,Math.floor(f*12/FRAMES)===7&&id!=='doubter'),o=canvas(k.width,k.height),g=o.getContext('2d');
+function sprite(id,f,mood=''){if(mood&&f>=0)f=Math.floor(f/3)*3;const key=id+f+mood;if(store[key])return store[key];const t=Math.max(0,f)/FRAMES*6.2832,pose=f<FRAMES/2?0:1,[k,q]=draw(id,t,Math.floor(f*12/FRAMES)===7&&id!=='doubter',mood),o=canvas(k.width,k.height),g=o.getContext('2d');
  g.fillStyle='rgba(8,13,28,.4)';g.beginPath();g.ellipse((CX+1)*RES,(HEAD+GY)*RES,(6.5+S(t)*.5)*RES,1.1*RES,0,0,7);g.fill();g.drawImage(wobble(k,pose,.22),.5*RES,.4*RES);g.drawImage(wobble(q,pose,.34),0,0);return store[key]=o}
 /* icon(id): the item alone, as the badge in the chat */
 function icon(id){const n=60,b=ITEMS[CAST[id][1]].icon,k=canvas(n,n),g=k.getContext('2d'),z=(n-6)/Math.max(b[2]-b[0],b[3]-b[1]);g.translate(n/2,n/2);g.scale(z,z);g.translate(-(b[0]+b[2])/2,-(b[1]+b[3])/2);ITEMS[CAST[id][1]].art(pen(g,flat,line),.6);return k}
