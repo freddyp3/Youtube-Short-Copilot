@@ -83,7 +83,9 @@ def test_the_room_gets_the_review_and_the_film_in_parts_and_the_model_does_not(t
         body = json.loads(text)
         assert body["draft_id"] == i and "show_full_data" in body["how_to_answer"] and len(text) < 12_000
         last = raw(env, c, "show_full_data", draft_id=i)
-        assert last["structuredContent"]["room"] == room and len(last["content"][0]["text"]) < 300
+        told = json.loads(last["content"][0]["text"])
+        assert last["structuredContent"]["room"] == room and len(last["content"][0]["text"]) < 6_000
+        assert told["review"] == body["review"] and told["how_to_answer"] == body["how_to_answer"], "the review is the last thing it reads and writes"
         # no other tool carries the film to the model
         for tool in ("get_retention", "get_similar_shorts", "get_audience_brief", "get_draft_status"):
             assert done.artifacts["film"]["jpg"][:200] not in json.dumps(raw(env, c, tool, draft_id=i))
@@ -157,7 +159,7 @@ def test_users_are_told_that_pictures_are_kept(tmp_path):
 
 def test_the_short_answer_is_asked_for_and_the_long_one_is_only_the_fallback():
     text = " ".join(A.INSTRUCTIONS.split())
-    assert "then call show_full_data as the last thing. Stop there." in text and "web_search_wanted" in text and "add_trends" in text
+    assert "The review is always your last message: never end without it." in text and "web_search_wanted" in text and "add_trends" in text
     assert "Only if there is no swarm review, go on with steps 5 to 7" in text and "when there is no swarm review" in text
     for part in ("title as a heading", "Do this:", "What I would keep", "add no fixes, numbers or claims", "under 300 words", "Hot right now", "never invent a trend"):
         assert part in tools.HOW_TO_ANSWER

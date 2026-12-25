@@ -119,7 +119,7 @@ once and for 30 minutes.
 web_search_wanted, do that web search at once and pass what you found on with add_trends: a swarm of AI agents reviews \
 the draft and starts when it has your findings. Then call get_retention again. If it answers "failed", tell the user the reason.
 4. When get_retention is done and says swarm_review_available is true, call get_swarm_review once with the same \
-draft_id, write the short review its how_to_answer describes, then call show_full_data as the last thing. Stop there. \
+draft_id, then show_full_data, and then write the review as how_to_answer describes. The review is always your last message: never end without it. \
 Do not search the web again for it. Use get_similar_shorts and get_audience_brief only when the user then asks for comments, similar Shorts or details.
 Only if there is no swarm review, go on with steps 5 to 7. Do not mention that it is missing.
 5. Call get_similar_shorts and get_audience_brief with the same draft_id.
@@ -247,7 +247,7 @@ TOOLS: dict[str, types.Tool] = {t.name: t for t in (
     types.Tool(
         name="show_full_data", title="Full data",
         description="Show the page with all the data behind a swarm review: the predicted curve and why each simulated viewer "
-                    "left. Call it once, as the last thing after writing the review.",
+                    "left. Call it once, right after get_swarm_review and before writing the review.",
         input_schema=_schema({"draft_id": _DRAFT_ID}, ["draft_id"]), annotations=_READ_ONLY, _meta=swarm_app.tool_meta("report")),
     types.Tool(
         name="get_room_data", title="Data for the review on screen",
